@@ -477,6 +477,7 @@ CVWSOC_REFACTOR_SOURCES := \
 	$(WALLY)/addins/cvwsoc/cvwsoc_axi.sv \
 	$(WALLY)/addins/cvwsoc/cvwsoc_ahb.sv \
 	$(WALLY)/addins/cvwsoc/cvwsoc_cpu.sv \
+	$(WALLY)/addins/cvwsoc/cvwsoc_clint.sv \
 	$(WALLY)/addins/cvwsoc/cpu/cvwsoc_cpu_wally.sv \
 	$(WALLY)/addins/cvwsoc/cvwsoc_system.sv \
 	$(WALLY)/addins/cvwsoc/cvwsoc_apb.sv \
