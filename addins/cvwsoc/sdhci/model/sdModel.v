@@ -461,6 +461,12 @@ module sdModel (
 
   always @(posedge sdClk) begin : FSM_SEQDAT
     dataState <= next_datastate;
+    // Keep the short transfer length until the data FSM has fully exited.
+    // Clearing these during the CRC trailer changes bitBlock mid-transfer.
+    if (dataState == WRITE_DATA && next_datastate == DATA_IDLE) begin
+      doingACMD51 <= 0;
+      doingACMD13 <= 0;
+    end
   end
 
   always @(posedge sdClk) begin
@@ -951,8 +957,6 @@ module sdModel (
             oeDat <= 0;
             datOut <= 4'b1111;
             CardStatus[12:9] <= `TRAN;
-            doingACMD51 <= 0;
-            doingACMD13 <= 0;
           end
         end else begin
           if (transf_cnt == 1) begin
@@ -996,8 +1000,6 @@ module sdModel (
           end else if ((transf_cnt != 0) && (crc_c == 0)) begin
             oeDat <= 0;
             CardStatus[12:9] <= `TRAN;
-            doingACMD51 <= 0;
-            doingACMD13 <= 0;
           end
         end
       end

@@ -134,3 +134,7 @@
 	path = addins/pulp/clint
 	url = https://github.com/pulp-platform/clint.git
 	branch = 0.2.0
+[submodule "addins/cvwsoc/u-boot"]
+	path = addins/cvwsoc/u-boot
+	url = https://github.com/juanschroeder/u-boot.git
+	branch = openhwgroup_cvwsoc
