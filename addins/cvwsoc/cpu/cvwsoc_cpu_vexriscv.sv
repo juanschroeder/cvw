@@ -69,6 +69,14 @@ module cvwsoc_cpu_vexriscv import cvw::*; #(
   end
 
   VexriscvCVWSoC core (
+    // The generated core exposes a debug command bus, not JTAG pins. Keep
+    // the unused command interface idle so it cannot inject CPU operations.
+    .debug_bus_cmd_valid(1'b0),
+    .debug_bus_cmd_ready(),
+    .debug_bus_cmd_payload_wr(1'b0),
+    .debug_bus_cmd_payload_address(8'b0),
+    .debug_bus_cmd_payload_data(32'b0),
+    .debug_bus_rsp_data(),
     .debug_resetOut(debug_reset_out),
     .timerInterrupt(mtip_i),
     .externalInterrupt(meip_i),
@@ -97,7 +105,12 @@ module cvwsoc_cpu_vexriscv import cvw::*; #(
     .dBusAxi_rdata(d_rdata), .dBusAxi_rid(d_rid), .dBusAxi_rresp(d_rresp),
     .dBusAxi_rlast(d_rlast),
     //.jtag_tms(1'b0), .jtag_tdi(1'b0), .jtag_tdo(jtag_tdo), .jtag_tck(1'b0),
-    .clk(clk_i), .reset(reset), .debugReset(1'b0)
+    // The debug plugin has its own reset and can halt instruction fetch.
+    // Its command bus is unused, so reset it with the CPU rather than leaving
+    // its halt/step state uninitialized (which synthesis may fold to HALT).
+    .clk(clk_i),
+    .reset(reset),
+    .debugReset(reset)
   );
 
   // VexriscvCVWSoC data is 64-bit, matching the required P.AHBW setting.
