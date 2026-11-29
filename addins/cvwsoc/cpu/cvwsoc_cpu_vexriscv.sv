@@ -22,8 +22,8 @@ module cvwsoc_cpu_vexriscv import cvw::*; #(
   typedef logic [31:0] addr_t;
   typedef logic [0:0]  vex_id_t;
   typedef logic [AXI_ID_W-1:0] axi_id_t;
-  typedef logic [63:0] data_t;
-  typedef logic [7:0]  strb_t;
+  typedef logic [P.AHBW-1:0] data_t;
+  typedef logic [P.AHBW/8-1:0] strb_t;
   typedef logic        user_t;
   `AXI_TYPEDEF_ALL(vex_axi, addr_t, vex_id_t, data_t, strb_t, user_t)
   `AXI_TYPEDEF_ALL(cpu_axi, addr_t, axi_id_t, data_t, strb_t, user_t)
@@ -40,7 +40,7 @@ module cvwsoc_cpu_vexriscv import cvw::*; #(
   // Instruction AXI master.
   logic i_arvalid, i_arready, i_rvalid, i_rready, i_rlast;
   logic [31:0] i_araddr;
-  logic [63:0] i_rdata;
+  data_t i_rdata;
   logic i_arid, i_rid, i_arlock;
   logic [3:0] i_arregion, i_arcache, i_arqos;
   logic [7:0] i_arlen;
@@ -51,20 +51,19 @@ module cvwsoc_cpu_vexriscv import cvw::*; #(
   logic d_awvalid, d_awready, d_wvalid, d_wready, d_wlast;
   logic d_bvalid, d_bready, d_arvalid, d_arready, d_rvalid, d_rready, d_rlast;
   logic [31:0] d_awaddr, d_araddr;
-  logic [63:0] d_wdata, d_rdata;
+  data_t d_wdata, d_rdata;
   logic d_awid, d_bid, d_arid, d_rid, d_awlock, d_arlock;
   logic [7:0] d_awlen, d_arlen;
   logic [3:0] d_awregion, d_awcache, d_awqos, d_arregion, d_arcache, d_arqos;
   logic [2:0] d_awsize, d_awprot, d_arsize, d_arprot;
   logic [1:0] d_awburst, d_bresp, d_arburst, d_rresp;
-  logic [7:0] d_wstrb;
+  strb_t d_wstrb;
 
   assign reset = ~rst_ni;
 
-  // VexriscvCVWSoC has a 64-bit data AXI port.  CVWSoC must therefore use
-  // its 64-bit CPU AXI configuration for this core.
   initial begin
-    if (P.AHBW != 64) $fatal(1, "VexriscvCVWSoC requires P.AHBW == 64");
+    if (P.AHBW != 32 && P.AHBW != 64)
+      $fatal(1, "VexRiscv requires a 32-bit or 64-bit AXI bus");
     if (AXI_ID_W < 2) $fatal(1, "VexriscvCVWSoC requires AXI_ID_W >= 2");
   end
 
@@ -113,7 +112,6 @@ module cvwsoc_cpu_vexriscv import cvw::*; #(
     .debugReset(reset)
   );
 
-  // VexriscvCVWSoC data is 64-bit, matching the required P.AHBW setting.
   // The instruction master is read-only; unused write fields stay at zero.
   always_comb begin
     vex_axi_req = '{default:'0};
@@ -189,8 +187,9 @@ module cvwsoc_cpu_vexriscv import cvw::*; #(
     .w_chan_t(vex_axi_w_chan_t),
     .slv_b_chan_t(vex_axi_b_chan_t), .mst_b_chan_t(cpu_axi_b_chan_t),
     .slv_ar_chan_t(vex_axi_ar_chan_t), .mst_ar_chan_t(cpu_axi_ar_chan_t),
-    .slv_r_chan_t(vex_axi_r_chan_t), .mst_r_chan_t(cpu_axi_r_chan_t),
+    .slv_r_chan_t(vex_axi_r_chan_t),
     .slv_req_t(vex_axi_req_t), .slv_resp_t(vex_axi_resp_t),
+    .mst_r_chan_t(cpu_axi_r_chan_t),
     .mst_req_t(cpu_axi_req_t), .mst_resp_t(cpu_axi_resp_t),
     .NoSlvPorts(2), .MaxWTrans(8)
   ) axi_i_d_mux (
