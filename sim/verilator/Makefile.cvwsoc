@@ -439,7 +439,6 @@ CORE_SOURCES := $(filter-out \
 SDHCI_PERIPH_SOURCES := \
 	$(wildcard $(COPIED_ROOT)/pulp/tech_cells/src/rtl/*.sv) \
     $(wildcard $(COPIED_ROOT)/sdhci/target/sim/model/*.sv) \
-	$(wildcard $(COPIED_ROOT)/cvwsoc/axi64_mmio_to_axilite32_v2.sv) \
 	$(wildcard $(COPIED_ROOT)/cvwsoc/axi_mmio_to_axilite32_v3.sv) \
 	$(wildcard $(COPIED_ROOT)/sdhci/hw/reg/sdhci_reg_pkg.sv) \
 	$(wildcard $(COPIED_ROOT)/sdhci/hw/sdhci_pkg.sv) \
