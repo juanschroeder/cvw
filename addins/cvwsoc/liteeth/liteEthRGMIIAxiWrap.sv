@@ -2,7 +2,7 @@
 
 
 module liteEthRGMIIAxiWrap #(
-  // These MUST match the hard-coded buffer decode inside liteEthAXIRgmii.v
+  // Both generated cores decode the packet buffers at these absolute addresses.
   parameter logic [31:0] RX_BASE   = 32'h100D0000,
   parameter logic [31:0] TX_BASE   = 32'h100D1000,
   parameter logic [31:0] BUF_SIZE  = 32'h00001000,  // 4KB each
@@ -10,6 +10,11 @@ module liteEthRGMIIAxiWrap #(
   // SoC-visible CSR base (translated down to 0x0000_xxxx for LiteEth CSR path)
   parameter logic [31:0] CSR_BASE  = 32'h100D2000,
   parameter logic [31:0] CSR_SIZE  = 32'h00010000,  // 64KB
+
+  // Select the core with externally supplied TX clocks. Packet byte order
+  // is a separate property of the generated core.
+  parameter bit          EXTERNAL_RGMII_CLOCKS = 0,
+  parameter bit          REVERSE_BUFFER_BYTES = 1,
 
   // IDELAYCTRL settings
   parameter int          IDELAY_RST_CYCLES = 6,     // shift-register length
@@ -24,6 +29,7 @@ module liteEthRGMIIAxiWrap #(
   input  logic        bus_resetn,      // active-low
 
   // IDELAYCTRL reference clock and "valid" qualifier (MMCM lock, etc.)
+  input  logic        rgmii_tx125, rgmii_tx125_90, // External-clock implementation only
   input  logic        clk200,          // 200 MHz reference clock for IDELAYCTRL
   input  logic        clk200_locked,   // 1 when clk200 is stable (tie 1'b1 if you insist)
 
@@ -89,6 +95,7 @@ module liteEthRGMIIAxiWrap #(
   // ===========================================================================
   // IDELAYCTRL (for IDELAYE2 used inside liteEthAXIRgmii.v)
   // ===========================================================================
+  if (!EXTERNAL_RGMII_CLOCKS) begin : xilinx_idelay
   wire clk200_bufg;
   BUFG u_bufg_clk200 (.I(clk200), .O(clk200_bufg));
 
@@ -113,6 +120,8 @@ module liteEthRGMIIAxiWrap #(
     .RST   (idelayctrl_rst),
     .RDY   ()
   );
+
+  end
 
   // ===========================================================================
   // AXI4->AXI-Lite signals (adapter master side)
@@ -173,7 +182,6 @@ module liteEthRGMIIAxiWrap #(
   // ===========================================
   // AXI4 MMIO -> 32-bit AXI-Lite adapter
   // ===========================================
-  //axi64_mmio_to_axilite32_v2 u_axi64_to_axil (
   axi_to_axil_adapter_split #(
     .BUF_BASE(RX_BASE),
     .BUF_END(TX_BASE + BUF_SIZE),
@@ -251,7 +259,9 @@ module liteEthRGMIIAxiWrap #(
     .TX_BASE (TX_BASE),
     .BUF_SIZE(BUF_SIZE),
     .CSR_BASE(CSR_BASE),
-    .CSR_SIZE(CSR_SIZE)
+    .CSR_SIZE(CSR_SIZE),
+    // The legacy generated core uses opposite packet byte lanes.
+    .REVERSE_BUFFER_BYTES(REVERSE_BUFFER_BYTES)
   ) u_axil_shim (
     .aclk    (bus_clk),
     .aresetn (bus_resetn),
@@ -308,6 +318,49 @@ module liteEthRGMIIAxiWrap #(
   // ===========================================================================
   // LiteEth core (generated)
   // ===========================================================================
+  if (EXTERNAL_RGMII_CLOCKS) begin : external_clock_phy
+  liteEthRGMIIExtClock u_liteeth (
+    .tx125(rgmii_tx125), .tx125_90(rgmii_tx125_90),
+    .bus_araddr (core_araddr),
+    .bus_arprot (core_arprot),
+    .bus_arready(core_arready),
+    .bus_arvalid(core_arvalid),
+
+    .bus_awaddr (core_awaddr),
+    .bus_awprot (core_awprot),
+    .bus_awready(core_awready),
+    .bus_awvalid(core_awvalid),
+
+    .bus_bready (core_bready),
+    .bus_bresp  (core_bresp),
+    .bus_bvalid (core_bvalid),
+
+    .bus_rdata  (core_rdata),
+    .bus_rready (core_rready),
+    .bus_rresp  (core_rresp),
+    .bus_rvalid (core_rvalid),
+
+    .bus_wdata  (core_wdata),
+    .bus_wready (core_wready),
+    .bus_wstrb  (core_wstrb),
+    .bus_wvalid (core_wvalid),
+
+    .interrupt  (interrupt),
+
+    .rgmii_clocks_rx(rgmii_clocks_rx),
+    .rgmii_clocks_tx(rgmii_clocks_tx),
+    .rgmii_mdc      (rgmii_mdc),
+    .rgmii_mdio     (rgmii_mdio),
+    .rgmii_rst_n    (rgmii_rst_n),
+    .rgmii_rx_ctl   (rgmii_rx_ctl),
+    .rgmii_rx_data  (rgmii_rx_data),
+    .rgmii_tx_ctl   (rgmii_tx_ctl),
+    .rgmii_tx_data  (rgmii_tx_data),
+
+    .sys_clock (bus_clk),
+    .sys_reset (~bus_resetn) // LiteEth expects active-high sys_reset
+  );
+  end else begin : xilinx_phy
   liteEthAXIRgmii u_liteeth (
     .bus_araddr (core_araddr),
     .bus_arprot (core_arprot),
@@ -349,16 +402,18 @@ module liteEthRGMIIAxiWrap #(
     .sys_clock (bus_clk),
     .sys_reset (~bus_resetn) // LiteEth expects active-high sys_reset
   );
+  end
 
 endmodule
 
 
 // ============================================================================
-// AXI-Lite shim module (CSR translate + buffer swap)
+// AXI-Lite shim (CSR rebasing and optional packet-buffer byte-lane reversal)
 // - Supports single outstanding read, single outstanding write.
 // - Correctly pairs AW and W even if they arrive in different cycles.
 // ============================================================================
 module liteeth_axil_shim #(
+  parameter bit REVERSE_BUFFER_BYTES = 1,
   parameter logic [31:0] RX_BASE   = 32'h100D0000,
   parameter logic [31:0] TX_BASE   = 32'h100D1000,
   parameter logic [31:0] BUF_SIZE  = 32'h00001000,
@@ -429,8 +484,8 @@ module liteeth_axil_shim #(
   endfunction
 
   function automatic logic is_buf_addr(input logic [31:0] a);
-    is_buf_addr = ((a >= RX_BASE) && (a < (RX_BASE + BUF_SIZE))) ||
-                  ((a >= TX_BASE) && (a < (TX_BASE + BUF_SIZE)));
+    is_buf_addr = REVERSE_BUFFER_BYTES && (((a >= RX_BASE) && (a < (RX_BASE + BUF_SIZE))) ||
+                  ((a >= TX_BASE) && (a < (TX_BASE + BUF_SIZE))));
   endfunction
 
   function automatic logic [31:0] map_addr(input logic [31:0] a);
