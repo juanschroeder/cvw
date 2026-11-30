@@ -34,3 +34,36 @@ Remarks:
 Simulation uses the selected Yocto deploy directory’s `dts/` sources. `CVWSOC_DTS_CPU` defaults to `wally`, `wallyrv32`, `cva6`, `cva6rv32`, or `vexrv32` from the selected core. `CVWSOC_DTS_NAME` defaults to `cvwsoc-${CVWSOC_DTS_CPU}-virt`; U-Boot uses `uboot-${CVWSOC_DTS_NAME}.dtb`. Override `CVWSOC_DTS_SRC` or `CVWSOC_UBOOT_DTB` for explicit inputs.
 
 `linux/genCvwsocDts.py` writes a local wrapper with boot arguments and initrd, JFFS2, or SDHCI settings. The deployed sources remain untouched; Python 3 and dtc are required. Generated wrappers refer to the deployed source by absolute path. Keep the deploy directory available when recompiling them. `EXTERNAL_DTB` retains its existing final-replacement behavior.
+
+## Boot ROM firmware
+
+Select a system derivative with `BOOTROM_CVWSOC 1` in `config/derivlist.txt` and choose `SPL_PROFILE=sd` or `net`. The SPL virtual profile selects its standalone minimal `cvwsoc-spl-virt`
+device tree (100 MHz UART/CLINT) and uses the simulator RAM model. It has no
+dependency on the Yocto/U-Boot proper device trees described above. Use
+`BOOTROM=1` to run the legacy Wally ROM. Optional peripherals default off. Enable them explicitly with
+`SDHCI=1`, `DMA=1`, `I2S=1`, or `WISHBONE=1`. Clean the testbench before reusing a work directory with
+different elaboration flags.
+
+Run the existing derivation step before simulation on a clean tree and after
+changing configuration sources. Missing/stale derived headers cannot select
+SPL correctly; this Makefile does not derive them automatically.
+
+```sh
+make -C sim deriv
+make -j4 -f sim/verilator/Makefile.cvwsoc run-cvwsoc-uboot \
+  RV32=1 CONFIG=fpgagenesys2rv32splsoc SPL_PROFILE=sd SDHCI=1 CROSS_COMPILE=riscv-none-elf-
+```
+
+SPL uses its own minimal DTS, ISA and SD/network fragments. The hardware
+configuration supplies `BOOTROM_CVWSOC`; `BOOTROM=1` alone selects ROM execution,
+not its firmware. Firmware-only builds likewise require derived headers:
+
+```sh
+make -C fpga/generator cvwsoc-spl board=genesys2rv32soc \
+  boardconfig=genesys2rv32splsoc SPL_DEVICE_TREE=cvwsoc-spl-genesys2rv32 \
+  SPL_PROFILE=sd CROSS_COMPILE=riscv-none-elf-
+```
+
+FPGA board targets derive during their existing preprocessing step and select
+SPL versus legacy ZSBL afterward. ROM/SRAM limits and initialization-image
+checks remain in the shared SPL rules.

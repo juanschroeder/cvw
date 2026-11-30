@@ -165,6 +165,8 @@ localparam logic [63:0] DTIM_RANGE       = 64'h007FFFFF;
 localparam logic IROM_SUPPORTED = 0;
 localparam logic [63:0] IROM_BASE        = 64'h80000000;
 localparam logic [63:0] IROM_RANGE       = 64'h007FFFFF;
+// Firmware selection for FPGA/software builds; inherited by derivatives.
+localparam logic BOOTROM_CVWSOC = 0;
 localparam logic BOOTROM_SUPPORTED = 1;
 localparam logic [63:0] BOOTROM_BASE     = 64'h00001000;
 localparam logic [63:0] BOOTROM_RANGE    = 64'h00000FFF;

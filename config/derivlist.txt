@@ -432,6 +432,13 @@ CPU_VEXIIRISCV_ENABLED       1
 deriv fpganexysa7vexiisoc fpganexysa7soc
 CPU_VEXIIRISCV_ENABLED       1
 
+# Firmware-only selections; the parent hardware parameters are unchanged.
+deriv fpgagenesys2splsoc fpgagenesys2soc
+BOOTROM_CVWSOC            1
+
+deriv fpgagenesys2rv32splsoc fpgagenesys2rv32soc
+BOOTROM_CVWSOC            1
+
 # ** LLC BUILDS **
 # CVA6 HPDcache + LLC has a known issue and internal config override with
 # Cheshire reference HPDcache config, not the one inherited here

@@ -48,6 +48,7 @@ $(NEXYSA7_SOC_TARGETS): export XILINX_BOARD := digilentinc.com:nexys-a7-100t:par
 $(NEXYSA7_SOC_TARGETS): export MAXSDCCLOCK := 10000000
 $(NEXYSA7_SOC_TARGETS): export MIG_ADDR_WIDTH := 27
 $(NEXYSA7_SOC_TARGETS): export BUSCLOCK := 60000000
+$(NEXYSA7_SOC_TARGETS): export SPL_BOARD_FRAGMENTS := cvwsoc_spl_nexysa7.config
 
 GENESYS2_SOC_TARGETS := genesys2soc genesys2cva6soc genesys2cva6spsoc genesys2cva6sprv32w64soc genesys2cva6rv32w64soc \
 	genesys2socxlnx genesys2rv32soc genesys2rv32minsoc genesys2rv32w64soc genesys2vexsoc genesys2vexiirv32soc genesys2vexiisoc
@@ -59,12 +60,14 @@ $(GENESYS2_SOC_TARGETS): export BUSCLOCK := 100000000
 
 nexysa7soc: export board := nexysa7soc
 nexysa7soc: export SYSTEMCLOCK := 20000000
+nexysa7soc: export SPL_DEVICE_TREE := cvwsoc-spl-nexysa7
 nexysa7soc: FPGA_NEXYSA7SOC
 nexysa7soc: export litedramconfig := nexysa7soc
 nexysa7soc: export MEM_WIDTH  :=  64
 
 nexysa7rv32w64soc: export board := nexysa7rv32w64soc
 nexysa7rv32w64soc: export SYSTEMCLOCK := 25000000
+nexysa7rv32w64soc: export SPL_DEVICE_TREE := cvwsoc-spl-nexysa7rv32
 nexysa7rv32w64soc: FPGA_NEXYSA7RV32W64SOC
 nexysa7rv32w64soc: export litedramconfig := nexysa7soc
 nexysa7rv32w64soc: export MEM_WIDTH  :=  64
@@ -73,6 +76,7 @@ nexysa7rv32w64soc: export MEM_WIDTH  :=  64
 nexysa7cva6rv32w64soc: export board := nexysa7rv32w64soc
 nexysa7cva6rv32w64soc: export boardconfig := nexysa7cva6rv32w64soc
 nexysa7cva6rv32w64soc: export SYSTEMCLOCK := 40000000
+nexysa7cva6rv32w64soc nexysa7cva6sprv32w64soc: export SPL_DEVICE_TREE := cvwsoc-spl-nexysa7cva6rv32
 nexysa7cva6rv32w64soc: FPGA_NEXYSA7RV32W64SOC
 nexysa7cva6rv32w64soc: export litedramconfig := nexysa7soc
 nexysa7cva6rv32w64soc: export MEM_WIDTH  :=  64
@@ -89,6 +93,7 @@ nexysa7cva6sprv32w64soc: export MEM_WIDTH  :=  64
 nexysa7vexsoc: export board := nexysa7rv32w64soc
 nexysa7vexsoc: export boardconfig := nexysa7vexsoc
 nexysa7vexsoc: export SYSTEMCLOCK := 60000000
+nexysa7vexsoc: export SPL_DEVICE_TREE := cvwsoc-spl-nexysa7vex
 nexysa7vexsoc: FPGA_NEXYSA7RV32W64SOC
 nexysa7vexsoc: export litedramconfig := nexysa7soc
 nexysa7vexsoc: export MEM_WIDTH  :=  64
@@ -96,6 +101,7 @@ nexysa7vexsoc: export MEM_WIDTH  :=  64
 nexysa7vexiirv32soc: export board := nexysa7rv32w64soc
 nexysa7vexiirv32soc: export boardconfig := nexysa7vexiirv32soc
 nexysa7vexiirv32soc: export SYSTEMCLOCK := 25000000
+nexysa7vexiirv32soc: export SPL_DEVICE_TREE := cvwsoc-spl-nexysa7rv32
 nexysa7vexiirv32soc: export MEM_WIDTH := 64
 nexysa7vexiirv32soc: export litedramconfig := nexysa7soc
 nexysa7vexiirv32soc: FPGA_NEXYSA7RV32W64SOC
@@ -103,12 +109,14 @@ nexysa7vexiirv32soc: FPGA_NEXYSA7RV32W64SOC
 nexysa7vexiisoc: export board := nexysa7soc
 nexysa7vexiisoc: export boardconfig := nexysa7vexiisoc
 nexysa7vexiisoc: export SYSTEMCLOCK := 20000000
+nexysa7vexiisoc: export SPL_DEVICE_TREE := cvwsoc-spl-nexysa7
 nexysa7vexiisoc: export MEM_WIDTH := 64
 nexysa7vexiisoc: export litedramconfig := nexysa7soc
 nexysa7vexiisoc: FPGA_NEXYSA7SOC
 
 genesys2soc: export board := genesys2soc
 genesys2soc: export SYSTEMCLOCK := 40000000
+genesys2soc genesys2socxlnx: export SPL_DEVICE_TREE := cvwsoc-spl-genesys2
 genesys2soc: export MEM_WIDTH  :=  64
 genesys2soc: FPGA_GENESYS2SOC
 
@@ -118,6 +126,7 @@ genesys2socxlnx: FPGA_GENESYS2SOCXLNX
 
 genesys2rv32soc: export board := genesys2rv32soc
 genesys2rv32soc: export SYSTEMCLOCK := 55000000
+genesys2rv32soc genesys2rv32minsoc genesys2rv32w64soc: export SPL_DEVICE_TREE := cvwsoc-spl-genesys2rv32
 genesys2rv32soc: export MEM_WIDTH := 32
 genesys2rv32soc: export litedramconfig := genesys2w32soc
 genesys2rv32soc: FPGA_GENESYS2RV32SOC
@@ -140,12 +149,14 @@ genesys2rv32w64soc: FPGA_GENESYS2RV32SOC
 genesys2cva6soc: export board := genesys2soc
 genesys2cva6soc: export boardconfig := genesys2cva6soc
 genesys2cva6soc: export SYSTEMCLOCK := 60000000
+genesys2cva6soc genesys2cva6spsoc: export SPL_DEVICE_TREE := cvwsoc-spl-genesys2cva6
 genesys2cva6soc: export MEM_WIDTH  :=  64
 genesys2cva6soc: FPGA_GENESYS2SOC
 
 genesys2cva6rv32w64soc: export board := genesys2rv32w64soc
 genesys2cva6rv32w64soc: export boardconfig := genesys2cva6rv32w64soc
 genesys2cva6rv32w64soc: export SYSTEMCLOCK := 75000000
+genesys2cva6rv32w64soc genesys2cva6sprv32w64soc: export SPL_DEVICE_TREE := cvwsoc-spl-genesys2cva6rv32
 genesys2cva6rv32w64soc: export MEM_WIDTH  :=  64
 genesys2cva6rv32w64soc: FPGA_GENESYS2RV32SOC
 
@@ -167,6 +178,7 @@ genesys2cva6sprv32w64soc: FPGA_GENESYS2RV32SOC
 genesys2vexsoc: export board := genesys2rv32w64soc
 genesys2vexsoc: export boardconfig := genesys2vexsoc
 genesys2vexsoc: export SYSTEMCLOCK := 110000000
+genesys2vexsoc: export SPL_DEVICE_TREE := cvwsoc-spl-genesys2vex
 genesys2vexsoc: export MEM_WIDTH  :=  64
 genesys2vexsoc: FPGA_GENESYS2RV32SOC
 
@@ -174,12 +186,14 @@ genesys2vexsoc: FPGA_GENESYS2RV32SOC
 genesys2vexiirv32soc: export board := genesys2rv32w64soc
 genesys2vexiirv32soc: export boardconfig := genesys2vexiirv32soc
 genesys2vexiirv32soc: export SYSTEMCLOCK := 110000000
+genesys2vexiirv32soc: export SPL_DEVICE_TREE := cvwsoc-spl-genesys2vex
 genesys2vexiirv32soc: export MEM_WIDTH := 64
 genesys2vexiirv32soc: FPGA_GENESYS2RV32SOC
 
 genesys2vexiisoc: export board := genesys2soc
 genesys2vexiisoc: export boardconfig := genesys2vexiisoc
 genesys2vexiisoc: export SYSTEMCLOCK := 70000000
+genesys2vexiisoc: export SPL_DEVICE_TREE := cvwsoc-spl-genesys2vexii
 genesys2vexiisoc: export MEM_WIDTH := 64
 genesys2vexiisoc: FPGA_GENESYS2SOC
 
@@ -237,19 +251,47 @@ define VIVADO_TCL
 script -q -c "vivado -mode tcl -source $(1)" /dev/null 2>&1 | tee $(2) | $(VIVADO_COLOR)
 endef
 
-FPGA_NEXYSA7SOC: PreProcessFilesSoC IP_NEXYSA7SOC liblitedram zsblsoc
+SPL_DIR = $(abspath build/$(board)/spl-$(SPL_PROFILE))
+include ../spl/build.mk
+
+.PHONY: fpga-spl-rom
+fpga-spl-rom: cvwsoc-spl
+	cp "$(SPL_DIR)/boot.mem" "$(SPL_DIR)/data.mem" ../src/
+
+# Build the selected ROM only after the hardware configuration is derived.
+.PHONY: fpga-bootrom
+fpga-bootrom: PreProcessFilesSoC
+	@if grep -qE 'BOOTROM_CVWSOC[[:space:]]*=[[:space:]]*1;' "$(CONFIG_VH)"; then \
+	  $(MAKE) fpga-spl-rom boardconfig="$(boardconfig)" litedramconfig="$(litedramconfig)"; \
+	else \
+	  if test -n "$(ZSBL_LITEDRAM)"; then \
+	    $(MAKE) $(ZSBL_LITEDRAM) boardconfig="$(boardconfig)" litedramconfig="$(litedramconfig)" || exit $$?; \
+	  fi; \
+	  $(MAKE) $(ZSBL_BOOTROM) boardconfig="$(boardconfig)" litedramconfig="$(litedramconfig)"; \
+	fi
+
+FPGA_NEXYSA7SOC: ZSBL_LITEDRAM = liblitedram
+FPGA_NEXYSA7SOC: ZSBL_BOOTROM = zsblsoc
+FPGA_NEXYSA7SOC: PreProcessFilesSoC IP_NEXYSA7SOC fpga-bootrom
 	@$(call VIVADO_TCL,wally.tcl,wally.log)
 
-FPGA_NEXYSA7RV32W64SOC: PreProcessFilesSoC IP_NEXYSA7RV32W64SOC liblitedram32 zsbl32soc
+FPGA_NEXYSA7RV32W64SOC: ZSBL_LITEDRAM = liblitedram32
+FPGA_NEXYSA7RV32W64SOC: ZSBL_BOOTROM = zsbl32soc
+FPGA_NEXYSA7RV32W64SOC: PreProcessFilesSoC IP_NEXYSA7RV32W64SOC fpga-bootrom
 	@$(call VIVADO_TCL,wally.tcl,wally.log)
 
-FPGA_GENESYS2SOC: PreProcessFilesSoC IP_GENESYS2SOC liblitedram zsblsoc
+FPGA_GENESYS2SOC: ZSBL_LITEDRAM = liblitedram
+FPGA_GENESYS2SOC: ZSBL_BOOTROM = zsblsoc
+FPGA_GENESYS2SOC: PreProcessFilesSoC IP_GENESYS2SOC fpga-bootrom
 	@$(call VIVADO_TCL,wally.tcl,wally.log)
 
-FPGA_GENESYS2SOCXLNX: PreProcessFilesSoC IP_GENESYS2SOCXLNX zsbl
+FPGA_GENESYS2SOCXLNX: ZSBL_BOOTROM = zsbl
+FPGA_GENESYS2SOCXLNX: PreProcessFilesSoC IP_GENESYS2SOCXLNX fpga-bootrom
 	@$(call VIVADO_TCL,wally.tcl,wally.log)
 
-FPGA_GENESYS2RV32SOC: PreProcessFilesSoC IP_GENESYS2RV32SOC liblitedram32 zsbl32soc
+FPGA_GENESYS2RV32SOC: ZSBL_LITEDRAM = liblitedram32
+FPGA_GENESYS2RV32SOC: ZSBL_BOOTROM = zsbl32soc
+FPGA_GENESYS2RV32SOC: PreProcessFilesSoC IP_GENESYS2RV32SOC fpga-bootrom
 	@$(call VIVADO_TCL,wally.tcl,wally.log)
 
 # Generate IP Blocks
