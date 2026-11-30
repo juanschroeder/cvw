@@ -634,7 +634,7 @@ CVWSOC_CVA6_SOURCES := \
 
 CVWSOC_VEXRISCV_SOURCES := \
 	$(WALLY)/addins/cvwsoc/cpu/cvwsoc_cpu_vexriscv.sv \
-	$(WALLY)/addins/cvwsoc/cpu/VexriscvCVWSoC.v
+	$(WALLY)/addins/cvwsoc/cpu/vexriscv/VexriscvCVWSoC.v
 
 
 
