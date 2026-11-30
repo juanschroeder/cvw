@@ -670,7 +670,10 @@ INCLUDE_PATH := \
 	-I$(CVA6_PULP_AXI_LLC_INCLUDE)
 
 VERILOG_AXI_SOURCES := \
-	$(wildcard $(COPIED_ROOT)/verilog-axi/rtl/axi_ram.v)
+	$(wildcard $(COPIED_ROOT)/verilog-axi/rtl/axi_ram.v) \
+	$(WALLY)/addins/verilog-axi/rtl/axi_axil_adapter.v \
+	$(WALLY)/addins/verilog-axi/rtl/axi_axil_adapter_rd.v \
+	$(WALLY)/addins/verilog-axi/rtl/axi_axil_adapter_wr.v
 
 SOURCES := \
 	$(COMMON_CELLS_SOURCES) \
