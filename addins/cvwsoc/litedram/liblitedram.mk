@@ -4,10 +4,12 @@
 AS=riscv64-unknown-elf-as
 CC=riscv64-unknown-elf-gcc
 AR=riscv64-unknown-elf-ar
+RM ?= rm -f
 
 MARCH           ?= -march=rv64imfdc_zifencei
 MABI            ?= -mabi=lp64d
-override CFLAGS += $(MARCH) $(MABI) -mcmodel=medany -O2 -g -DEXT_MEM_BASE=${EXT_MEM_BASE} -DLITEDRAM_BASE=${LITEDRAM_BASE}
+CFLAGS ?= -O2 -g
+override CFLAGS += $(MARCH) $(MABI) -mcmodel=medany -DEXT_MEM_BASE=${EXT_MEM_BASE} -DLITEDRAM_BASE=${LITEDRAM_BASE}
 
 CUR_DIR := $(shell dirname $(realpath $(firstword $(MAKEFILE_LIST))))
 LITEDRAM_CONFIG ?= genesys2soc
