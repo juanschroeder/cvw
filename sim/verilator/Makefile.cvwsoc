@@ -75,8 +75,7 @@ I2S ?= 0
 WISHBONE ?= 0
 BOOTROM ?= 0
 CVWSOC_BOOTROM := $(filter $(BOOL_TRUE),$(BOOTROM))
-# Enable SDHCI with bootrom boot (can't do RAM preload)
-CVWSOC_SIM_SDHCI := $(if $(CVWSOC_BOOTROM),1,$(filter $(BOOL_TRUE),$(SDHCI)))
+CVWSOC_SIM_SDHCI := $(filter $(BOOL_TRUE),$(SDHCI))
 CVWSOC_SIM_DMA := $(filter $(BOOL_TRUE),$(DMA))
 CVWSOC_SIM_I2S := $(filter $(BOOL_TRUE),$(I2S))
 CVWSOC_SIM_WISHBONE := $(filter $(BOOL_TRUE),$(WISHBONE))
