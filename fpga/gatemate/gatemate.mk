@@ -6,7 +6,7 @@ GATEMATE_YOSYS ?= $(OSS_CAD_SUITE)/bin/yosys
 GATEMATE_GMPACK ?= $(OSS_CAD_SUITE)/bin/gmpack
 GATEMATE_VERILATOR ?= $(OSS_CAD_SUITE)/bin/verilator
 GATEMATE_YOSYS_DATA ?= $(OSS_CAD_SUITE)/share/yosys
-GATEMATE_SEED ?= 2
+GATEMATE_SEED ?= 4
 GATEMATE_PNR_TIMEOUT ?= 600
 GATEMATE_JOBS ?= 4
 GATEMATE_CROSS_COMPILE ?= riscv-none-elf-
@@ -78,6 +78,7 @@ gatemate-pnr: gatemate-synth
 	    echo "P&R failed (exit $$status); no bitstream generated. Logs preserved in $(GATEMATE_BUILD)" >&2; exit $$status; fi
 	@test -s "$(GATEMATE_BUILD)/design.config" && test -s "$(GATEMATE_BUILD)/pnr-report.json" || { \
 	  echo "nextpnr did not produce the routed configuration and timing report" >&2; exit 1; }
+	@grep 'Max frequency for clock' "$(GATEMATE_BUILD)/pnr.log" | tail -n 4
 
 gatemate-bitstream: gatemate-pnr
 	"$(GATEMATE_GMPACK)" "$(GATEMATE_BUILD)/design.config" "$(GATEMATE_BUILD)/design.bit" --reset > "$(GATEMATE_BUILD)/gmpack.log" 2>&1
