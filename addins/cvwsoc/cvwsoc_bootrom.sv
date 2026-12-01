@@ -1,4 +1,6 @@
-module cvwsoc_bootrom import cvw::*; #(parameter cvw_t P) (
+module cvwsoc_bootrom import cvw::*; #(
+  parameter cvw_t P
+) (
   input  logic                 HCLK,
   input  logic                 HRESETn,
   input  logic                 HSEL,
@@ -11,7 +13,7 @@ module cvwsoc_bootrom import cvw::*; #(parameter cvw_t P) (
 );
 
   if (P.BOOTROM_SUPPORTED) begin : romgen
-    rom_ahb #(.P(P), .RANGE(P.BOOTROM_RANGE), .PRELOAD(P.BOOTROM_PRELOAD))
+    cvwsoc_rom_ahb #(.P(P), .RANGE(P.BOOTROM_RANGE), .PRELOAD(P.BOOTROM_PRELOAD))
     bootrom (
       .HCLK, .HRESETn, .HSELRom(HSEL), .HADDR, .HREADY, .HTRANS,
       .HREADRom(HRDATA), .HRESPRom(HRESP), .HREADYRom(HREADYOUT)

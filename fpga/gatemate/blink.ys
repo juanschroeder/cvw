@@ -1,0 +1,6 @@
+read_slang --top gatemate_blink ../../addins/cvwsoc/gatemate/blink.sv
+hierarchy -check -top gatemate_blink
+synth_gatemate -top gatemate_blink -luttree -nomx8
+check -assert
+stat
+write_json build/gatemate-blink/blink.json

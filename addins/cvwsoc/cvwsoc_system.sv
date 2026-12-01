@@ -1,6 +1,8 @@
 // Retained AHB peripheral assembly.  CLINT and Wishbone are not part of this
 // island: they live in cvwsoc_cpu and cvwsoc_wishbone respectively.
-module cvwsoc_system import cvw::*; #(parameter cvw_t P) (
+module cvwsoc_system import cvw::*; #(
+  parameter cvw_t P
+) (
   input logic HCLK, HRESETn,
   input logic [P.PA_BITS-1:0] HADDR,
   input logic [P.AHBW-1:0] HWDATA,
@@ -38,12 +40,12 @@ module cvwsoc_system import cvw::*; #(parameter cvw_t P) (
     .PhysicalAddress(HADDR), .AccessRX(1'b1), .AccessRW(1'b1),
     .AccessRWXC(1'b1), .Size(HSIZE[1:0]), .SelRegions(hsel));
 
-  cvwsoc_onchip_ram #(P) ram (
+  cvwsoc_onchip_ram #(.P(P)) ram (
     .HCLK, .HRESETn, .HSEL(hsel[1]), .HADDR, .HWRITE, .HREADY, .HTRANS,
     .HWDATA, .HWSTRB, .HRDATA(ram_rdata), .HRESP(ram_resp),
     .HREADYOUT(ram_ready) );
 
-  cvwsoc_bootrom #(P)
+  cvwsoc_bootrom #(.P(P))
   bootrom (
     .HCLK, .HRESETn, .HSEL(hsel[0]), .HADDR, .HREADY, .HTRANS,
     .HRDATA(boot_rdata), .HRESP(boot_resp), .HREADYOUT(boot_ready) );

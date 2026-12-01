@@ -594,3 +594,5 @@ cleanAll: cleanIP cleanLogs cleanFPGA
 arty artya7: ArtyA7
 VCU118: vcu118
 VCU108: vcu108
+
+-include ../gatemate/gatemate.mk

@@ -11,7 +11,8 @@ package cvwsoc_pkg;
     CVWSOC_MEM_LITEDRAM_NEXYSA7,
     CVWSOC_MEM_XILINX_DDR3,
     CVWSOC_MEM_LITEDRAM_GENESYS2,
-    CVWSOC_MEM_UBERDDR3
+    CVWSOC_MEM_UBERDDR3,
+    CVWSOC_MEM_NONE // Internal memories only; no cvwsoc_ram instance
   } cvwsoc_mem_type_t;
 
   typedef enum logic [2:0] {

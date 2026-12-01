@@ -1,6 +1,9 @@
 `include "axi/typedef.svh"
 
-module cvwsoc_cpu import cvw::*; #(
+module cvwsoc_cpu
+  import cvw::*;
+  import cvwsoc_pkg::*;
+#(
   parameter cvwsoc_cfg_t C,
   parameter int unsigned AXI_ID_W = 2,
   parameter type cpu_axi_req_t = logic,

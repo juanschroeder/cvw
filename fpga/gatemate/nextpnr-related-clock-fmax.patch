@@ -1,0 +1,23 @@
+--- a/common/kernel/timing_log.cc
++++ b/common/kernel/timing_log.cc
+@@ -300,8 +300,19 @@
+                 target = clock_fmax.at(clock_a).constraint;
+             } else if (!clock_fmax.count(clock_a) && clock_fmax.count(clock_b)) {
+                 target = clock_fmax.at(clock_b).constraint;
+-            } else {
++            } else if (clock_fmax.count(clock_a) && clock_fmax.count(clock_b)) {
+                 target = std::min(clock_fmax.at(clock_a).constraint, clock_fmax.at(clock_b).constraint);
++            } else {
++                // Related derived clocks can both lack same-clock paths.
++                // Use their explicit constraints, or the design target frequency.
++                auto constraint = [&](IdString clock) -> float {
++                    const auto *net = ctx->nets.at(clock).get();
++                    return net->clkconstr ? 1000.0f / ctx->getDelayNS(net->clkconstr->period.minDelay())
++                                          : ctx->setting<float>("target_freq") / 1.0e6f;
++                };
++                target = std::min(constraint(clock_a), constraint(clock_b));
++                log_info("Related clocks without same-clock paths: %s -> %s, target %.02f MHz\n",
++                         ctx->nameOf(clock_a), ctx->nameOf(clock_b), target);
+             }
+ 
+             bool passed = target < fmax;

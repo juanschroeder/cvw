@@ -496,6 +496,10 @@ CVWSOC_REFACTOR_SOURCES := \
 	$(WALLY)/addins/cvwsoc/cvwsoc_system.sv \
 	$(WALLY)/addins/cvwsoc/cvwsoc_apb.sv \
 	$(WALLY)/addins/cvwsoc/cvwsoc_bootrom.sv \
+	$(WALLY)/addins/cvwsoc/cvwsoc_ram_ahb.sv \
+	$(WALLY)/addins/cvwsoc/cvwsoc_rom_ahb.sv \
+	$(WALLY)/addins/cvwsoc/cvwsoc_ram1p1rwbe.sv \
+	$(WALLY)/addins/cvwsoc/cvwsoc_rom1p1r.sv \
 	$(WALLY)/addins/cvwsoc/cvwsoc_onchip_ram.sv \
 	$(WALLY)/addins/cvwsoc/cvwsoc_wishbone.sv \
 	$(WALLY)/addins/cvwsoc/cvwsoc_adrdecs.sv \

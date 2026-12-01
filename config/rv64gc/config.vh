@@ -301,3 +301,7 @@ localparam DIVCOPIES = 32'd4;
 localparam logic USE_SRAM = 0;
 
 `include "config-shared.vh"
+
+// Board build/firmware settings; zero means unspecified for existing targets.
+localparam int FPGA_UART_BAUD = 0;
+localparam logic FPGA_DIAGNOSTICS = 0;
