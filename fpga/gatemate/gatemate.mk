@@ -76,9 +76,9 @@ gatemate-pnr: gatemate-synth
 	  --vopt out=design.config --log pnr.log $(GATEMATE_TIMING_ALLOW_FAIL) > pnr-console.log 2>&1 || status=$$?; \
 	  if test $$status -ne 0; then tail -30 pnr-console.log; \
 	    echo "P&R failed (exit $$status); no bitstream generated. Logs preserved in $(GATEMATE_BUILD)" >&2; exit $$status; fi
+	@grep 'Max frequency for clock' "$(GATEMATE_BUILD)/pnr.log" | tail -n 4
 	@test -s "$(GATEMATE_BUILD)/design.config" && test -s "$(GATEMATE_BUILD)/pnr-report.json" || { \
 	  echo "nextpnr did not produce the routed configuration and timing report" >&2; exit 1; }
-	@grep 'Max frequency for clock' "$(GATEMATE_BUILD)/pnr.log" | tail -n 4
 
 gatemate-bitstream: gatemate-pnr
 	"$(GATEMATE_GMPACK)" "$(GATEMATE_BUILD)/design.config" "$(GATEMATE_BUILD)/design.bit" --reset > "$(GATEMATE_BUILD)/gmpack.log" 2>&1
