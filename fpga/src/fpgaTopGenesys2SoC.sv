@@ -146,6 +146,7 @@ module fpgaTop #(parameter logic RVVI_SYNTH_SUPPORTED = 0)
   localparam cvwsoc_cpu_type_t CpuType = cvwsoc_cpu_from_wally_cfg(P);
   localparam cvwsoc_bus_config_t BusCfg = '{
     AtopsEnabled: cvwsoc_cpu_uses_atops(CpuType),
+    CpuBusAsync: 1'b1,
     xbar: '{
             MaxMstTrans: 16,
             MaxSlvTrans: 16,
@@ -167,6 +168,7 @@ module fpgaTop #(parameter logic RVVI_SYNTH_SUPPORTED = 0)
     cpu:      CpuType,
     bus:      BusCfg,
     mem_type: cvwsoc_mem_type_from_wally(P),
+    eth_type: CVWSOC_ETH_LITEETH_XILINX,
     idma_config:    '{
                         AxisDescReqCut: 1'b0
                     },
@@ -402,6 +404,8 @@ module fpgaTop #(parameter logic RVVI_SYNTH_SUPPORTED = 0)
     .ddr_csr_axi_req_t(ddr_csr_axi_req_t),
     .ddr_csr_axi_resp_t(ddr_csr_axi_resp_t)
   ) u_cvwsoc_ram (
+    .clk_ref_i(1'b0),
+    .bus_clk_i(1'b0),
     .clk167_i(clk167),
     .clk200_i(clk200),
     .rst_req_i(rst_req),
@@ -443,6 +447,9 @@ module fpgaTop #(parameter logic RVVI_SYNTH_SUPPORTED = 0)
     .wishbone_axi_resp_t(wishbone_axi_resp_t)
   ) u_cvwsoc_axi (
     .CPUCLK_i(CPUCLK),
+    .rgmii_tx125_i(1'b0),
+    .rgmii_tx125_90_i(1'b0),
+    .rgmii_ready_i(1'b0),
     .clk167_i(clk167),
     .clk200_i(clk200),
     .clk48MHz_raw_i(clk48MHz_raw),

@@ -35,20 +35,22 @@ module cvwsoc_ram #(
     parameter type ddr_csr_axi_req_t = logic,
     parameter type ddr_csr_axi_resp_t = logic
   ) (
+    input logic clk_ref_i,
+    input logic bus_clk_i,
     input logic clk167_i, clk200_i, rst_req_i, resetn_comb_i,
     output logic BUSCLK_o, BUSCORERSTn_o, BUSRSTn_o,
     input ddr_axi_req_t ddr_axi_req_i,
     output ddr_axi_resp_t ddr_axi_resp_o,
     input ddr_csr_axi_req_t ddr_csr_axi_req_i,
     output ddr_csr_axi_resp_t ddr_csr_axi_resp_o,
-    inout logic [((C.mem_type == CVWSOC_MEM_XILINX_DDR2 || C.mem_type == CVWSOC_MEM_LITEDRAM_NEXYSA7) ? 16 : 32)-1:0] ddr_dq,
-    inout logic [((C.mem_type == CVWSOC_MEM_XILINX_DDR2 || C.mem_type == CVWSOC_MEM_LITEDRAM_NEXYSA7) ? 2 : 4)-1:0] ddr_dqs_n,
-    inout logic [((C.mem_type == CVWSOC_MEM_XILINX_DDR2 || C.mem_type == CVWSOC_MEM_LITEDRAM_NEXYSA7) ? 2 : 4)-1:0] ddr_dqs_p,
-    output logic [((C.mem_type == CVWSOC_MEM_XILINX_DDR2 || C.mem_type == CVWSOC_MEM_LITEDRAM_NEXYSA7) ? 13 : 15)-1:0] ddr_addr,
+    inout logic [((C.mem_type == CVWSOC_MEM_XILINX_DDR2 || C.mem_type == CVWSOC_MEM_LITEDRAM_NEXYSA7 || C.mem_type == CVWSOC_MEM_LITEDRAM_ULX5M) ? 16 : 32)-1:0] ddr_dq,
+    inout logic [((C.mem_type == CVWSOC_MEM_XILINX_DDR2 || C.mem_type == CVWSOC_MEM_LITEDRAM_NEXYSA7 || C.mem_type == CVWSOC_MEM_LITEDRAM_ULX5M) ? 2 : 4)-1:0] ddr_dqs_n,
+    inout logic [((C.mem_type == CVWSOC_MEM_XILINX_DDR2 || C.mem_type == CVWSOC_MEM_LITEDRAM_NEXYSA7 || C.mem_type == CVWSOC_MEM_LITEDRAM_ULX5M) ? 2 : 4)-1:0] ddr_dqs_p,
+    output logic [((C.mem_type == CVWSOC_MEM_XILINX_DDR2 || C.mem_type == CVWSOC_MEM_LITEDRAM_NEXYSA7 || C.mem_type == CVWSOC_MEM_LITEDRAM_ULX5M) ? 13 : 15)-1:0] ddr_addr,
     output logic [2:0] ddr_ba,
     output logic ddr_ras_n, ddr_cas_n, ddr_we_n, ddr_reset_n,
     output logic [0:0] ddr_ck_p, ddr_ck_n, ddr_cke, ddr_cs_n,
-    output logic [((C.mem_type == CVWSOC_MEM_XILINX_DDR2 || C.mem_type == CVWSOC_MEM_LITEDRAM_NEXYSA7) ? 2 : 4)-1:0] ddr_dm,
+    output logic [((C.mem_type == CVWSOC_MEM_XILINX_DDR2 || C.mem_type == CVWSOC_MEM_LITEDRAM_NEXYSA7 || C.mem_type == CVWSOC_MEM_LITEDRAM_ULX5M) ? 2 : 4)-1:0] ddr_dm,
     output logic [0:0] ddr_odt
   );
   localparam cvw_t P = C.wally;
@@ -68,8 +70,10 @@ module cvwsoc_ram #(
   assign clk167 = clk167_i; assign clk200 = clk200_i;
   assign rst_req = rst_req_i; assign resetn_comb = resetn_comb_i;
   assign BUSCLK_o = BUSCLK; assign BUSCORERSTn_o = BUSCORERSTn; assign BUSRSTn_o = BUSRSTn;
-  assign ddr_axi_resp_o.b.user = '0;
-  assign ddr_axi_resp_o.r.user = '0;
+  if (C.mem_type != CVWSOC_MEM_LITEDRAM_ULX5M) begin : gen_ddr_user
+    assign ddr_axi_resp_o.b.user = '0;
+    assign ddr_axi_resp_o.r.user = '0;
+  end
 
   // Keep scalar aliases at the RAM boundary for the board-independent MIG
   // ILA constraint set.  The controller itself is inside a memory-type
@@ -117,24 +121,30 @@ module cvwsoc_ram #(
   logic ddr_ready_raw;
   (* ASYNC_REG = "TRUE", SHREG_EXTRACT = "NO" *) logic [1:0] ddr_ready_bus_sync;
 
-  assign ddr_ready_raw = c0_init_calib_complete & ~init_error;
-  always_ff @(posedge BUSCLK or posedge rst_req) begin
-    if (rst_req) begin
-        ddr_ready_bus_sync <= 2'b00;
-    end else if (ui_clk_sync_rst) begin
-        ddr_ready_bus_sync <= 2'b00;
-    end else begin
-        ddr_ready_bus_sync <= {ddr_ready_bus_sync[0], ddr_ready_raw};
+  if (C.mem_type == CVWSOC_MEM_LITEDRAM_ULX5M) begin : gen_external_bus_clock
+    assign BUSCLK = bus_clk_i;
+    assign BUSCORERSTn = resetn_comb;
+    assign BUSRSTn = resetn_comb;
+  end else begin : gen_controller_bus_clock
+    assign ddr_ready_raw = c0_init_calib_complete & ~init_error;
+    always_ff @(posedge BUSCLK or posedge rst_req) begin
+      if (rst_req) begin
+          ddr_ready_bus_sync <= 2'b00;
+      end else if (ui_clk_sync_rst) begin
+          ddr_ready_bus_sync <= 2'b00;
+      end else begin
+          ddr_ready_bus_sync <= {ddr_ready_bus_sync[0], ddr_ready_raw};
+      end
     end
+    assign ddr_ready = ddr_ready_bus_sync[1];
+
+    assign BUSCORERST  = ~ddr_clk_locked; // deassert once BUSCLK is stable; ui_clk_sync_rst stays high through calibration
+    assign BUSCORERSTn = ~BUSCORERST;
+
+    assign BUSRST       = ui_clk_sync_rst | ~ddr_ready;
+    assign BUSRSTn      = ~BUSRST;
+
   end
-  assign ddr_ready = ddr_ready_bus_sync[1];
-
-  assign BUSCORERST  = ~ddr_clk_locked; // deassert once BUSCLK is stable; ui_clk_sync_rst stays high through calibration
-  assign BUSCORERSTn = ~BUSCORERST;
-
-  assign BUSRST       = ui_clk_sync_rst | ~ddr_ready;
-  assign BUSRSTn      = ~BUSRST;
-
 
   if (C.mem_type == CVWSOC_MEM_XILINX_DDR3) begin
 
@@ -601,26 +611,99 @@ module cvwsoc_ram #(
     end
 
   //-------------------------------------------------------------------------------------
-  end else if (C.mem_type == CVWSOC_MEM_LITEDRAM_GENESYS2) begin : gen_litedram
+  end else if (C.mem_type == CVWSOC_MEM_LITEDRAM_GENESYS2 || C.mem_type == CVWSOC_MEM_LITEDRAM_ULX5M) begin : gen_litedram
+    logic dram_clk, dram_rst_n, dram_reset;
+    ddr_axi_req_t ram_req;
+    ddr_axi_resp_t ram_resp;
+    ddr_csr_axi_req_t ctrl_req;
+    ddr_csr_axi_resp_t ctrl_resp;
+    typedef logic [31:0] dram_addr_t;
+    typedef logic [MST_ID_W-1:0] dram_id_t;
+    typedef logic [DATA_W-1:0] dram_data_t;
+    typedef logic [STRB_W-1:0] dram_strb_t;
+    typedef logic dram_user_t;
+    `AXI_TYPEDEF_ALL(dram, dram_addr_t, dram_id_t, dram_data_t, dram_strb_t, dram_user_t)
+    if (C.mem_type == CVWSOC_MEM_LITEDRAM_ULX5M) begin : gen_sdram_cdc
+      assign dram_clk = clk_ref_i;
+      assign dram_rst_n = ~dram_reset;
+      assign ram_resp.b.user = '0;
+      assign ram_resp.r.user = '0;
+      axi_cdc #(
+        .LogDepth    (1),
+        .aw_chan_t   (dram_aw_chan_t),
+        .w_chan_t    (dram_w_chan_t),
+        .b_chan_t    (dram_b_chan_t),
+        .ar_chan_t   (dram_ar_chan_t),
+        .r_chan_t    (dram_r_chan_t),
+        .axi_req_t   (ddr_axi_req_t),
+        .axi_resp_t  (ddr_axi_resp_t)
+      ) ram_cdc (
+        .src_clk_i   (BUSCLK),
+        .src_rst_ni  (BUSCORERSTn),
+        .src_req_i   (ddr_axi_req_i),
+        .src_resp_o  (ddr_axi_resp_o),
+        .dst_clk_i   (dram_clk),
+        .dst_rst_ni  (dram_rst_n),
+        .dst_req_o   (ram_req),
+        .dst_resp_i  (ram_resp)
+      );
+      axi_cdc #(
+        .LogDepth    (1),
+        .aw_chan_t   (dram_aw_chan_t),
+        .w_chan_t    (dram_w_chan_t),
+        .b_chan_t    (dram_b_chan_t),
+        .ar_chan_t   (dram_ar_chan_t),
+        .r_chan_t    (dram_r_chan_t),
+        .axi_req_t   (ddr_csr_axi_req_t),
+        .axi_resp_t  (ddr_csr_axi_resp_t)
+      ) ctrl_cdc (
+        .src_clk_i   (BUSCLK),
+        .src_rst_ni  (BUSCORERSTn),
+        .src_req_i   (ddr_csr_axi_req_i),
+        .src_resp_o  (ddr_csr_axi_resp_o),
+        .dst_clk_i   (dram_clk),
+        .dst_rst_ni  (dram_rst_n),
+        .dst_req_o   (ctrl_req),
+        .dst_resp_i  (ctrl_resp)
+      );
+    end else begin : gen_direct_dram
+      assign dram_clk = BUSCLK;
+      assign dram_rst_n = BUSCORERSTn;
+      assign ram_req = ddr_axi_req_i;
+      assign ddr_axi_resp_o.aw_ready = ram_resp.aw_ready;
+      assign ddr_axi_resp_o.w_ready = ram_resp.w_ready;
+      assign ddr_axi_resp_o.b_valid = ram_resp.b_valid;
+      assign ddr_axi_resp_o.b.id = ram_resp.b.id;
+      assign ddr_axi_resp_o.b.resp = ram_resp.b.resp;
+      assign ddr_axi_resp_o.ar_ready = ram_resp.ar_ready;
+      assign ddr_axi_resp_o.r_valid = ram_resp.r_valid;
+      assign ddr_axi_resp_o.r.id = ram_resp.r.id;
+      assign ddr_axi_resp_o.r.data = ram_resp.r.data;
+      assign ddr_axi_resp_o.r.resp = ram_resp.r.resp;
+      assign ddr_axi_resp_o.r.last = ram_resp.r.last;
+      assign ctrl_req = ddr_csr_axi_req_i;
+      assign ddr_csr_axi_resp_o = ctrl_resp;
+    end
+
     logic litedram_axi_awready, litedram_axi_wready, litedram_axi_arready;
     logic litedram_axi_bvalid, litedram_axi_rvalid, litedram_axi_rlast;
     logic [1:0] litedram_axi_bresp, litedram_axi_rresp;
     logic [MST_ID_W-1:0] litedram_axi_bid, litedram_axi_rid;
     logic [DATA_W-1:0] litedram_axi_rdata;
 
-    assign ddr_csr_axi_resp_o.aw_ready = litedram_axi_awready;
-    assign ddr_csr_axi_resp_o.w_ready  = litedram_axi_wready;
-    assign ddr_csr_axi_resp_o.ar_ready = litedram_axi_arready;
-    assign ddr_csr_axi_resp_o.b_valid  = litedram_axi_bvalid;
-    assign ddr_csr_axi_resp_o.b.resp = litedram_axi_bresp;
-    assign ddr_csr_axi_resp_o.b.id = litedram_axi_bid;
-    assign ddr_csr_axi_resp_o.b.user = '0;
-    assign ddr_csr_axi_resp_o.r_valid  = litedram_axi_rvalid;
-    assign ddr_csr_axi_resp_o.r.last   = litedram_axi_rlast;
-    assign ddr_csr_axi_resp_o.r.resp = litedram_axi_rresp;
-    assign ddr_csr_axi_resp_o.r.id = litedram_axi_rid;
-    assign ddr_csr_axi_resp_o.r.data = litedram_axi_rdata;
-    assign ddr_csr_axi_resp_o.r.user = '0;
+    assign ctrl_resp.aw_ready = litedram_axi_awready;
+    assign ctrl_resp.w_ready  = litedram_axi_wready;
+    assign ctrl_resp.ar_ready = litedram_axi_arready;
+    assign ctrl_resp.b_valid  = litedram_axi_bvalid;
+    assign ctrl_resp.b.resp = litedram_axi_bresp;
+    assign ctrl_resp.b.id = litedram_axi_bid;
+    assign ctrl_resp.b.user = '0;
+    assign ctrl_resp.r_valid  = litedram_axi_rvalid;
+    assign ctrl_resp.r.last   = litedram_axi_rlast;
+    assign ctrl_resp.r.resp = litedram_axi_rresp;
+    assign ctrl_resp.r.id = litedram_axi_rid;
+    assign ctrl_resp.r.data = litedram_axi_rdata;
+    assign ctrl_resp.r.user = '0;
 
     // ===========================================================================
     // AXI4->AXI-Lite signals (adapter master side)
@@ -671,34 +754,34 @@ module cvwsoc_ram #(
         .AXI_DATA_WIDTH(DATA_W),
         .AXI_ID_WIDTH  (MST_ID_W)
     ) u_axi_to_axil_dram (
-        .aclk          (BUSCLK),
-        .aresetn(BUSCORERSTn),
+        .aclk          (dram_clk),
+        .aresetn(dram_rst_n),
 
-        .s_axi_awid    (ddr_csr_axi_req_i.aw.id),
-        .s_axi_awaddr  (ddr_csr_axi_req_i.aw.addr),
-        .s_axi_awlen   (ddr_csr_axi_req_i.aw.len),
-        .s_axi_awsize  (ddr_csr_axi_req_i.aw.size),
-        .s_axi_awburst (ddr_csr_axi_req_i.aw.burst),
-        .s_axi_awvalid (ddr_csr_axi_req_i.aw_valid),
+        .s_axi_awid    (ctrl_req.aw.id),
+        .s_axi_awaddr  (ctrl_req.aw.addr),
+        .s_axi_awlen   (ctrl_req.aw.len),
+        .s_axi_awsize  (ctrl_req.aw.size),
+        .s_axi_awburst (ctrl_req.aw.burst),
+        .s_axi_awvalid (ctrl_req.aw_valid),
         .s_axi_awready (litedram_axi_awready),
 
-        .s_axi_wdata   (ddr_csr_axi_req_i.w.data),
-        .s_axi_wstrb   (ddr_csr_axi_req_i.w.strb),
-        .s_axi_wlast   (ddr_csr_axi_req_i.w.last),
-        .s_axi_wvalid  (ddr_csr_axi_req_i.w_valid),
+        .s_axi_wdata   (ctrl_req.w.data),
+        .s_axi_wstrb   (ctrl_req.w.strb),
+        .s_axi_wlast   (ctrl_req.w.last),
+        .s_axi_wvalid  (ctrl_req.w_valid),
         .s_axi_wready  (litedram_axi_wready),
 
         .s_axi_bresp   (litedram_axi_bresp),
         .s_axi_bvalid  (litedram_axi_bvalid),
         .s_axi_bid     (litedram_axi_bid),
-        .s_axi_bready  (ddr_csr_axi_req_i.b_ready),
+        .s_axi_bready  (ctrl_req.b_ready),
 
-        .s_axi_arid    (ddr_csr_axi_req_i.ar.id),
-        .s_axi_araddr  (ddr_csr_axi_req_i.ar.addr),
-        .s_axi_arlen   (ddr_csr_axi_req_i.ar.len),
-        .s_axi_arsize  (ddr_csr_axi_req_i.ar.size),
-        .s_axi_arburst (ddr_csr_axi_req_i.ar.burst),
-        .s_axi_arvalid (ddr_csr_axi_req_i.ar_valid),
+        .s_axi_arid    (ctrl_req.ar.id),
+        .s_axi_araddr  (ctrl_req.ar.addr),
+        .s_axi_arlen   (ctrl_req.ar.len),
+        .s_axi_arsize  (ctrl_req.ar.size),
+        .s_axi_arburst (ctrl_req.ar.burst),
+        .s_axi_arvalid (ctrl_req.ar_valid),
         .s_axi_arready (litedram_axi_arready),
 
         .s_axi_rdata   (litedram_axi_rdata),
@@ -706,7 +789,7 @@ module cvwsoc_ram #(
         .s_axi_rlast   (litedram_axi_rlast),
         .s_axi_rvalid  (litedram_axi_rvalid),
         .s_axi_rid     (litedram_axi_rid),
-        .s_axi_rready  (ddr_csr_axi_req_i.r_ready),
+        .s_axi_rready  (ctrl_req.r_ready),
 
         // AXI lite side
         .m_axil_awaddr (axil_awaddr),
@@ -736,8 +819,8 @@ module cvwsoc_ram #(
 
     axlite2wbsp
         axil2wb (
-            .i_clk(BUSCLK),
-            .i_axi_reset_n(BUSCORERSTn),
+            .i_clk(dram_clk),
+            .i_axi_reset_n(dram_rst_n),
 
             // AXI signals
             .i_axi_awvalid(axil_awvalid),
@@ -775,7 +858,71 @@ module cvwsoc_ram #(
             .i_wb_err(wb_ctrl_err)
         );
 
-    if (DATA_W == 64) begin
+    if (C.mem_type == CVWSOC_MEM_LITEDRAM_ULX5M) begin : gen_ulx5m
+      initial if (DATA_W != 32 || MST_ID_W != 2)
+        $fatal(1, "Frozen ULX5M controller requires W32 and two-bit AXI IDs");
+      assign ddr_ba[2] = 1'b0;
+      assign ddr_ck_n = '0;
+      assign ddr_reset_n = resetn_comb;
+      assign ddr_odt = '0;
+      litedram_ulx5m_w32 sdram (
+        .clk(clk_ref_i),
+        .rst(~resetn_comb),
+        .user_rst(dram_reset),
+        .user_clk(),
+        .sdram_a(ddr_addr),
+        .sdram_ba(ddr_ba[1:0]),
+        .sdram_dm(ddr_dm),
+        .sdram_dq(ddr_dq),
+        .sdram_ras_n(ddr_ras_n),
+        .sdram_cas_n(ddr_cas_n),
+        .sdram_we_n(ddr_we_n),
+        .sdram_cs_n(ddr_cs_n),
+        .sdram_cke(ddr_cke),
+        .sdram_clock(ddr_ck_p[0]),
+        .init_done(),
+        .init_error(),
+        .wb_ctrl_adr({19'b0, wb_ctrl_adr[10:0]}),
+        .wb_ctrl_bte(2'b0),
+        .wb_ctrl_cti(3'b0),
+        .wb_ctrl_cyc(wb_ctrl_cyc),
+        .wb_ctrl_stb(wb_ctrl_stb),
+        .wb_ctrl_we(wb_ctrl_we),
+        .wb_ctrl_sel(wb_ctrl_sel),
+        .wb_ctrl_dat_w(wb_ctrl_dat_w),
+        .wb_ctrl_dat_r(wb_ctrl_dat_r),
+        .wb_ctrl_ack(wb_ctrl_ack),
+        .wb_ctrl_err(wb_ctrl_err),
+        .user_port_axi_awid(ram_req.aw.id),
+        .user_port_axi_awaddr(ram_req.aw.addr[25:0]),
+        .user_port_axi_awlen(ram_req.aw.len),
+        .user_port_axi_awsize(ram_req.aw.size),
+        .user_port_axi_awburst(ram_req.aw.burst),
+        .user_port_axi_awvalid(ram_req.aw_valid),
+        .user_port_axi_awready(ram_resp.aw_ready),
+        .user_port_axi_wdata(ram_req.w.data),
+        .user_port_axi_wstrb(ram_req.w.strb),
+        .user_port_axi_wlast(ram_req.w.last),
+        .user_port_axi_wvalid(ram_req.w_valid),
+        .user_port_axi_wready(ram_resp.w_ready),
+        .user_port_axi_bid(ram_resp.b.id),
+        .user_port_axi_bresp(ram_resp.b.resp),
+        .user_port_axi_bvalid(ram_resp.b_valid),
+        .user_port_axi_bready(ram_req.b_ready),
+        .user_port_axi_arid(ram_req.ar.id),
+        .user_port_axi_araddr(ram_req.ar.addr[25:0]),
+        .user_port_axi_arlen(ram_req.ar.len),
+        .user_port_axi_arsize(ram_req.ar.size),
+        .user_port_axi_arburst(ram_req.ar.burst),
+        .user_port_axi_arvalid(ram_req.ar_valid),
+        .user_port_axi_arready(ram_resp.ar_ready),
+        .user_port_axi_rid(ram_resp.r.id),
+        .user_port_axi_rdata(ram_resp.r.data),
+        .user_port_axi_rresp(ram_resp.r.resp),
+        .user_port_axi_rlast(ram_resp.r.last),
+        .user_port_axi_rvalid(ram_resp.r_valid),
+        .user_port_axi_rready(ram_req.r_ready));
+    end else if (DATA_W == 64) begin
         litedram_genesys2 ddr(
         .clk      (clk200),          // external 200 MHz board clock
         .rst(rst_req),
@@ -792,35 +939,35 @@ module cvwsoc_ram #(
         .user_clk (BUSCLK),
         .user_rst (ui_clk_sync_rst),
 
-        .user_port_axi_0_araddr(ddr_axi_req_i.ar.addr[29:0]),
-        .user_port_axi_0_arburst(ddr_axi_req_i.ar.burst),
-        .user_port_axi_0_arid(ddr_axi_req_i.ar.id),
-        .user_port_axi_0_arlen(ddr_axi_req_i.ar.len),
-        .user_port_axi_0_arready(ddr_axi_resp_o.ar_ready),
-        .user_port_axi_0_arsize(ddr_axi_req_i.ar.size),
-        .user_port_axi_0_arvalid(ddr_axi_req_i.ar_valid),
-        .user_port_axi_0_awaddr(ddr_axi_req_i.aw.addr[29:0]),
-        .user_port_axi_0_awburst(ddr_axi_req_i.aw.burst),
-        .user_port_axi_0_awid(ddr_axi_req_i.aw.id),
-        .user_port_axi_0_awlen(ddr_axi_req_i.aw.len),
-        .user_port_axi_0_awready(ddr_axi_resp_o.aw_ready),
-        .user_port_axi_0_awsize(ddr_axi_req_i.aw.size),
-        .user_port_axi_0_awvalid(ddr_axi_req_i.aw_valid),
-        .user_port_axi_0_bid(ddr_axi_resp_o.b.id),
-        .user_port_axi_0_bready(ddr_axi_req_i.b_ready),
-        .user_port_axi_0_bresp(ddr_axi_resp_o.b.resp),
-        .user_port_axi_0_bvalid(ddr_axi_resp_o.b_valid),
-        .user_port_axi_0_rdata(ddr_axi_resp_o.r.data),
-        .user_port_axi_0_rid(ddr_axi_resp_o.r.id),
-        .user_port_axi_0_rlast(ddr_axi_resp_o.r.last),
-        .user_port_axi_0_rready(ddr_axi_req_i.r_ready),
-        .user_port_axi_0_rresp(ddr_axi_resp_o.r.resp),
-        .user_port_axi_0_rvalid(ddr_axi_resp_o.r_valid),
-        .user_port_axi_0_wdata(ddr_axi_req_i.w.data),
-        .user_port_axi_0_wlast(ddr_axi_req_i.w.last),
-        .user_port_axi_0_wready(ddr_axi_resp_o.w_ready),
-        .user_port_axi_0_wstrb(ddr_axi_req_i.w.strb),
-        .user_port_axi_0_wvalid(ddr_axi_req_i.w_valid),
+        .user_port_axi_0_araddr(ram_req.ar.addr[29:0]),
+        .user_port_axi_0_arburst(ram_req.ar.burst),
+        .user_port_axi_0_arid(ram_req.ar.id),
+        .user_port_axi_0_arlen(ram_req.ar.len),
+        .user_port_axi_0_arready(ram_resp.ar_ready),
+        .user_port_axi_0_arsize(ram_req.ar.size),
+        .user_port_axi_0_arvalid(ram_req.ar_valid),
+        .user_port_axi_0_awaddr(ram_req.aw.addr[29:0]),
+        .user_port_axi_0_awburst(ram_req.aw.burst),
+        .user_port_axi_0_awid(ram_req.aw.id),
+        .user_port_axi_0_awlen(ram_req.aw.len),
+        .user_port_axi_0_awready(ram_resp.aw_ready),
+        .user_port_axi_0_awsize(ram_req.aw.size),
+        .user_port_axi_0_awvalid(ram_req.aw_valid),
+        .user_port_axi_0_bid(ram_resp.b.id),
+        .user_port_axi_0_bready(ram_req.b_ready),
+        .user_port_axi_0_bresp(ram_resp.b.resp),
+        .user_port_axi_0_bvalid(ram_resp.b_valid),
+        .user_port_axi_0_rdata(ram_resp.r.data),
+        .user_port_axi_0_rid(ram_resp.r.id),
+        .user_port_axi_0_rlast(ram_resp.r.last),
+        .user_port_axi_0_rready(ram_req.r_ready),
+        .user_port_axi_0_rresp(ram_resp.r.resp),
+        .user_port_axi_0_rvalid(ram_resp.r_valid),
+        .user_port_axi_0_wdata(ram_req.w.data),
+        .user_port_axi_0_wlast(ram_req.w.last),
+        .user_port_axi_0_wready(ram_resp.w_ready),
+        .user_port_axi_0_wstrb(ram_req.w.strb),
+        .user_port_axi_0_wvalid(ram_req.w_valid),
 
         .wb_ctrl_ack(wb_ctrl_ack),
         .wb_ctrl_adr(wb_ctrl_adr),
@@ -852,35 +999,35 @@ module cvwsoc_ram #(
         .user_clk(BUSCLK),
         .user_rst(ui_clk_sync_rst),
 
-        .user_port_axi_0_araddr(ddr_axi_req_i.ar.addr[29:0]),
-        .user_port_axi_0_arburst(ddr_axi_req_i.ar.burst),
-        .user_port_axi_0_arid(ddr_axi_req_i.ar.id),
-        .user_port_axi_0_arlen(ddr_axi_req_i.ar.len),
-        .user_port_axi_0_arready(ddr_axi_resp_o.ar_ready),
-        .user_port_axi_0_arsize(ddr_axi_req_i.ar.size),
-        .user_port_axi_0_arvalid(ddr_axi_req_i.ar_valid),
-        .user_port_axi_0_awaddr(ddr_axi_req_i.aw.addr[29:0]),
-        .user_port_axi_0_awburst(ddr_axi_req_i.aw.burst),
-        .user_port_axi_0_awid(ddr_axi_req_i.aw.id),
-        .user_port_axi_0_awlen(ddr_axi_req_i.aw.len),
-        .user_port_axi_0_awready(ddr_axi_resp_o.aw_ready),
-        .user_port_axi_0_awsize(ddr_axi_req_i.aw.size),
-        .user_port_axi_0_awvalid(ddr_axi_req_i.aw_valid),
-        .user_port_axi_0_bid(ddr_axi_resp_o.b.id),
-        .user_port_axi_0_bready(ddr_axi_req_i.b_ready),
-        .user_port_axi_0_bresp(ddr_axi_resp_o.b.resp),
-        .user_port_axi_0_bvalid(ddr_axi_resp_o.b_valid),
-        .user_port_axi_0_rdata(ddr_axi_resp_o.r.data),
-        .user_port_axi_0_rid(ddr_axi_resp_o.r.id),
-        .user_port_axi_0_rlast(ddr_axi_resp_o.r.last),
-        .user_port_axi_0_rready(ddr_axi_req_i.r_ready),
-        .user_port_axi_0_rresp(ddr_axi_resp_o.r.resp),
-        .user_port_axi_0_rvalid(ddr_axi_resp_o.r_valid),
-        .user_port_axi_0_wdata(ddr_axi_req_i.w.data),
-        .user_port_axi_0_wlast(ddr_axi_req_i.w.last),
-        .user_port_axi_0_wready(ddr_axi_resp_o.w_ready),
-        .user_port_axi_0_wstrb(ddr_axi_req_i.w.strb),
-        .user_port_axi_0_wvalid(ddr_axi_req_i.w_valid),
+        .user_port_axi_0_araddr(ram_req.ar.addr[29:0]),
+        .user_port_axi_0_arburst(ram_req.ar.burst),
+        .user_port_axi_0_arid(ram_req.ar.id),
+        .user_port_axi_0_arlen(ram_req.ar.len),
+        .user_port_axi_0_arready(ram_resp.ar_ready),
+        .user_port_axi_0_arsize(ram_req.ar.size),
+        .user_port_axi_0_arvalid(ram_req.ar_valid),
+        .user_port_axi_0_awaddr(ram_req.aw.addr[29:0]),
+        .user_port_axi_0_awburst(ram_req.aw.burst),
+        .user_port_axi_0_awid(ram_req.aw.id),
+        .user_port_axi_0_awlen(ram_req.aw.len),
+        .user_port_axi_0_awready(ram_resp.aw_ready),
+        .user_port_axi_0_awsize(ram_req.aw.size),
+        .user_port_axi_0_awvalid(ram_req.aw_valid),
+        .user_port_axi_0_bid(ram_resp.b.id),
+        .user_port_axi_0_bready(ram_req.b_ready),
+        .user_port_axi_0_bresp(ram_resp.b.resp),
+        .user_port_axi_0_bvalid(ram_resp.b_valid),
+        .user_port_axi_0_rdata(ram_resp.r.data),
+        .user_port_axi_0_rid(ram_resp.r.id),
+        .user_port_axi_0_rlast(ram_resp.r.last),
+        .user_port_axi_0_rready(ram_req.r_ready),
+        .user_port_axi_0_rresp(ram_resp.r.resp),
+        .user_port_axi_0_rvalid(ram_resp.r_valid),
+        .user_port_axi_0_wdata(ram_req.w.data),
+        .user_port_axi_0_wlast(ram_req.w.last),
+        .user_port_axi_0_wready(ram_resp.w_ready),
+        .user_port_axi_0_wstrb(ram_req.w.strb),
+        .user_port_axi_0_wvalid(ram_req.w_valid),
 
         .wb_ctrl_ack(wb_ctrl_ack),
         .wb_ctrl_adr(wb_ctrl_adr),

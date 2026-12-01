@@ -21,21 +21,21 @@ module gatemate_ethernet_tb;
   logic [31:0] min_sp = 32'h24000;
   wire [31:0] sp = bench.dut.\cpu.gen_cpu_vexriscv.vexriscv.core.RegFilePlugin_regFile [2];
   always @(posedge bench.dut.system_clk) if (bench.dut.rst_n) begin
-    if (bench.dut.\axi.gen_ethernet.ethernet.external_clock_phy.u_liteeth.sram_writer_ev_pending_w ) rx_seen <= 1;
-    if (bench.dut.\axi.gen_ethernet.ethernet.s_axi_arvalid && bench.dut.\axi.gen_ethernet.ethernet.s_axi_arready &&
-        bench.dut.\axi.gen_ethernet.ethernet.s_axi_araddr >= 32'h100d0000 && bench.dut.\axi.gen_ethernet.ethernet.s_axi_araddr < 32'h100d1000)
+    if (bench.dut.\axi.gen_axi_eth.liteEthAXI.external_clock_phy.u_liteeth.sram_writer_ev_pending_w ) rx_seen <= 1;
+    if (bench.dut.\axi.gen_axi_eth.liteEthAXI.s_axi_arvalid && bench.dut.\axi.gen_axi_eth.liteEthAXI.s_axi_arready &&
+        bench.dut.\axi.gen_axi_eth.liteEthAXI.s_axi_araddr >= 32'h100d0000 && bench.dut.\axi.gen_axi_eth.liteEthAXI.s_axi_araddr < 32'h100d1000)
       rx_reads++;
     if (sp != 0) begin
       if (sp < min_sp) min_sp <= sp;
       if (sp < 32'h23800 || sp > 32'h24000) $fatal(1,"SPL stack escaped reservation: %h",sp);
     end
-    if (bench.dut.\axi.gen_ethernet.ethernet.s_axi_arvalid  && bench.dut.\axi.gen_ethernet.ethernet.s_axi_arready  &&
-        bench.dut.\axi.gen_ethernet.ethernet.s_axi_araddr  >= 32'h100d2000 && bench.dut.\axi.gen_ethernet.ethernet.s_axi_araddr  < 32'h100e2000)
+    if (bench.dut.\axi.gen_axi_eth.liteEthAXI.s_axi_arvalid  && bench.dut.\axi.gen_axi_eth.liteEthAXI.s_axi_arready  &&
+        bench.dut.\axi.gen_axi_eth.liteEthAXI.s_axi_araddr  >= 32'h100d2000 && bench.dut.\axi.gen_axi_eth.liteEthAXI.s_axi_araddr  < 32'h100e2000)
       csr_reads++;
-    if (bench.dut.\axi.gen_ethernet.ethernet.s_axi_awvalid  && bench.dut.\axi.gen_ethernet.ethernet.s_axi_awready ) begin
-      if (bench.dut.\axi.gen_ethernet.ethernet.s_axi_awaddr  >= 32'h100d2000 && bench.dut.\axi.gen_ethernet.ethernet.s_axi_awaddr  < 32'h100e2000)
+    if (bench.dut.\axi.gen_axi_eth.liteEthAXI.s_axi_awvalid  && bench.dut.\axi.gen_axi_eth.liteEthAXI.s_axi_awready ) begin
+      if (bench.dut.\axi.gen_axi_eth.liteEthAXI.s_axi_awaddr  >= 32'h100d2000 && bench.dut.\axi.gen_axi_eth.liteEthAXI.s_axi_awaddr  < 32'h100e2000)
         csr_writes++;
-      if (bench.dut.\axi.gen_ethernet.ethernet.s_axi_awaddr  >= 32'h100d1000 && bench.dut.\axi.gen_ethernet.ethernet.s_axi_awaddr  < 32'h100d2000)
+      if (bench.dut.\axi.gen_axi_eth.liteEthAXI.s_axi_awaddr  >= 32'h100d1000 && bench.dut.\axi.gen_axi_eth.liteEthAXI.s_axi_awaddr  < 32'h100d2000)
         tx_writes++;
     end
   end

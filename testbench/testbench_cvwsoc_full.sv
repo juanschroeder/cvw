@@ -49,6 +49,7 @@ module testbench_cvwsoc_full #(
   // Simulation uses the higher-throughput Genesys 2 config by default.
   localparam cvwsoc_bus_config_t BusCfg = '{
     AtopsEnabled: cvwsoc_cpu_uses_atops(CpuType),
+    CpuBusAsync: 1'b1,
     xbar: '{
             MaxMstTrans: 16, 
             MaxSlvTrans: 16, 
@@ -69,6 +70,7 @@ module testbench_cvwsoc_full #(
     cpu:      CpuType,
     bus:      BusCfg,
     mem_type: CVWSOC_MEM_XILINX_DDR3,
+    eth_type: CVWSOC_ETH_NONE,
     idma_config: '{AxisDescReqCut: 0},
     vga_config: '{  CutSplitterPath: 0, 
                     BufferDepth: 32, 

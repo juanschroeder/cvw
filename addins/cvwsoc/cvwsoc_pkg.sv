@@ -12,6 +12,7 @@ package cvwsoc_pkg;
     CVWSOC_MEM_XILINX_DDR3,
     CVWSOC_MEM_LITEDRAM_GENESYS2,
     CVWSOC_MEM_UBERDDR3,
+    CVWSOC_MEM_LITEDRAM_ULX5M,
     CVWSOC_MEM_NONE // Internal memories only; no cvwsoc_ram instance
   } cvwsoc_mem_type_t;
 
@@ -22,6 +23,12 @@ package cvwsoc_pkg;
     CVWSOC_CPU_CVA6SP,
     CVWSOC_CPU_VEXIIRISCV
   } cvwsoc_cpu_type_t;
+
+  typedef enum logic [1:0] {
+    CVWSOC_ETH_NONE,
+    CVWSOC_ETH_LITEETH_XILINX,
+    CVWSOC_ETH_LITEETH_GATEMATE
+  } cvwsoc_eth_type_t;
 
   function automatic cvwsoc_cpu_type_t cvwsoc_cpu_from_wally_cfg(input cvw_t cfg);
     if (cfg.CPU_VEXIIRISCV_ENABLED) return CVWSOC_CPU_VEXIIRISCV;
@@ -57,6 +64,7 @@ package cvwsoc_pkg;
     // Derived from CPU type so an ATOP-capable CPU cannot accidentally be
     // connected to an interconnect that drops atomic transactions.
     bit                         AtopsEnabled;
+    bit                         CpuBusAsync;
     cvwsoc_xbar_config_t        xbar;
     cvwsoc_ddr_atomics_config_t ddr_atomics;
   } cvwsoc_bus_config_t;
@@ -83,6 +91,7 @@ package cvwsoc_pkg;
     cvwsoc_cpu_type_t       cpu;
     cvwsoc_bus_config_t     bus;
     cvwsoc_mem_type_t       mem_type;
+    cvwsoc_eth_type_t       eth_type;
     cvwsoc_idma_config_t    idma_config;
     cvwsoc_vga_config_t     vga_config;
     cvwsoc_sdhci_config_t   sdhci_config;

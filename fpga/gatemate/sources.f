@@ -64,7 +64,9 @@ src/generic/mux.sv
 src/mmu/adrdec.sv
 addins/cvwsoc/gatemate/fpga_reset_sync.sv
 fpga/src/fpgaTopUlx5mSoC.sv
-addins/cvwsoc/gatemate/cvwsoc_axi_gatemate.sv
+addins/cvwsoc/cvwsoc_axi_xbar.sv
+addins/cvwsoc/cvwsoc_axi.sv
+addins/cvwsoc/cvwsoc_ram.sv
 addins/cvwsoc/gatemate/fpgaClockUlx5m.sv
 addins/cvwsoc/gatemate/fpgaDiagnosticsUlx5m.sv
 addins/cvwsoc/gatemate/gatemate_sticky_lock.sv

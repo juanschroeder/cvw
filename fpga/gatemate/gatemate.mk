@@ -6,7 +6,7 @@ GATEMATE_YOSYS ?= $(OSS_CAD_SUITE)/bin/yosys
 GATEMATE_GMPACK ?= $(OSS_CAD_SUITE)/bin/gmpack
 GATEMATE_VERILATOR ?= $(OSS_CAD_SUITE)/bin/verilator
 GATEMATE_YOSYS_DATA ?= $(OSS_CAD_SUITE)/share/yosys
-GATEMATE_SEED ?= 4
+GATEMATE_SEED ?= 2
 GATEMATE_PNR_TIMEOUT ?= 600
 GATEMATE_JOBS ?= 4
 GATEMATE_CROSS_COMPILE ?= riscv-none-elf-
@@ -50,7 +50,7 @@ $(GATEMATE_BUILD)/sources.f: gatemate-config $(GATEMATE_ASSETS)/sources.f $(GATE
 	cp "$(GATEMATE_CONFIG)" "$(GATEMATE_BUILD)/config.vh"
 	@{ printf '%s\n' --single-unit --allow-use-before-declare --top $(GATEMATE_TOP) \
 	  '-I$(GATEMATE_BUILD)' '-I$(PROJECT_ROOT)/config/shared' \
-	  '-I$(PROJECT_ROOT)/addins/pulp/axi/include' '-I$(PROJECT_ROOT)/addins/pulp/common_cells/include'; \
+	  '-I$(PROJECT_ROOT)/addins/pulp/axi_stream/include' '-I$(PROJECT_ROOT)/addins/pulp/axi/include' '-I$(PROJECT_ROOT)/addins/pulp/common_cells/include'; \
 	  printf '%s\n' $(GATEMATE_RTL); } > "$@"
 
 # No history selection or seed retries: every invocation performs one bounded run.
@@ -126,7 +126,7 @@ gatemate-sim: gatemate-firmware $(GATEMATE_BUILD)/sources.f
 	  rm -rf sim-obj; exit $$status
 
 gatemate-clint-sim: gatemate-sim
-	@sed '/^flatten$$/a expose -input w:cpu.wally_req\nexpose w:cpu.wally_resp w:cpu.mtip w:cpu.msip' "$(GATEMATE_BUILD)/simulation.ys" | sed 's/sim-design.v/clint-design.v/' > "$(GATEMATE_BUILD)/clint.ys"
+	@sed '/^flatten$$/a expose -input w:cpu.wally_req w:eth_irq\nexpose w:cpu.wally_resp w:cpu.mtip w:cpu.msip w:meip' "$(GATEMATE_BUILD)/simulation.ys" | sed 's/sim-design.v/clint-design.v/' > "$(GATEMATE_BUILD)/clint.ys"
 	cd "$(GATEMATE_BUILD)" && "$(GATEMATE_YOSYS)" -q -l clint-elaboration.log -s clint.ys
 	@cd "$(GATEMATE_BUILD)"; status=0; \
 	  "$(GATEMATE_VERILATOR)" --binary --timing -Wno-fatal -j $(GATEMATE_JOBS) \

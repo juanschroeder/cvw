@@ -42,10 +42,23 @@ module fpgaTopUlx5mSoC
   typedef logic user_t;
   `AXI_TYPEDEF_ALL(cpu_axi, addr_t, id_t, data_t, strb_t, user_t)
   localparam cvwsoc_cfg_t C = '{
-  wally: P,
-  cpu: CVWSOC_CPU_VEXRISCV,
-  mem_type: CVWSOC_MEM_NONE,
-  default: '0
+    wally: P,
+    cpu: cvwsoc_cpu_from_wally_cfg(P),
+    bus: '{
+      AtopsEnabled: 1'b0,
+      CpuBusAsync: 1'b0,
+      xbar: '{
+        MaxMstTrans: 1,
+        MaxSlvTrans: 1,
+        FallThrough: 1'b0,
+        LatencyMode: axi_pkg::MuxAr,
+        PipelineStages: 0
+      },
+      ddr_atomics: '0
+    },
+    mem_type: CVWSOC_MEM_LITEDRAM_ULX5M,
+    eth_type: CVWSOC_ETH_LITEETH_GATEMATE,
+    default: '0
   };
   cpu_axi_req_t cpu_req;
   cpu_axi_resp_t cpu_resp;
@@ -95,50 +108,132 @@ module fpgaTopUlx5mSoC
     .axi_req_o(cpu_req),
     .axi_resp_i(cpu_resp));
 
-  cpu_axi_req_t bridge_req;
-  cpu_axi_resp_t bridge_resp;
-  cvwsoc_axi_gatemate #(
-    .P(P),
-    .cpu_axi_req_t(cpu_axi_req_t),
-    .cpu_axi_resp_t(cpu_axi_resp_t)
-  ) axi (
-    .clk25,
-    .system_clk,
-    .rst_n,
-    .tx125,
-    .tx125_90,
-    .eth_ready,
-    .cpu_req,
-    .cpu_resp,
-    .bridge_req,
-    .bridge_resp,
-    .rgmii_clocks_rx,
-    .rgmii_rx_ctl,
-    .rgmii_rx_data,
-    .rgmii_clocks_tx,
-    .rgmii_tx_ctl,
-    .rgmii_tx_data,
-    .rgmii_mdc,
-    .rgmii_mdio,
-    .eth_resetn,
-    .eth_irq,
-    .sdram_a,
-    .sdram_ba,
-    .sdram_dm,
-    .sdram_ras_n,
-    .sdram_cas_n,
-    .sdram_we_n,
-    .sdram_dq,
-    .sdram_cs_n,
-    .sdram_cke,
-    .sdram_clk
+  localparam xbar_out_t XBAR_OUT = gen_xbar_out(P);
+  typedef logic [2+$clog2(XBAR_OUT.n_slv)-1:0] mst_id_t;
+  `AXI_TYPEDEF_ALL(mst_axi, addr_t, mst_id_t, data_t, strb_t, user_t)
+  mst_axi_req_t dram_req, dram_csr_req, bridge_req;
+  mst_axi_resp_t dram_resp, dram_csr_resp, bridge_resp;
+  logic bus_clk, bus_core_rst_n, bus_rst_n;
+  logic [3:0] axi_irq;
+  logic unused_ba;
+
+  cvwsoc_ram #(
+    .C(C),
+    .CPU_AXI_ID_WIDTH(2),
+    .ddr_axi_req_t(mst_axi_req_t),
+    .ddr_axi_resp_t(mst_axi_resp_t),
+    .ddr_csr_axi_req_t(mst_axi_req_t),
+    .ddr_csr_axi_resp_t(mst_axi_resp_t)
+  ) ram (
+    .clk_ref_i(clk25),
+    .bus_clk_i(system_clk),
+    .clk167_i(1'b0),
+    .clk200_i(1'b0),
+    .rst_req_i(~rst_n),
+    .resetn_comb_i(rst_n),
+    .BUSCLK_o(bus_clk),
+    .BUSCORERSTn_o(bus_core_rst_n),
+    .BUSRSTn_o(bus_rst_n),
+    .ddr_axi_req_i(dram_req),
+    .ddr_axi_resp_o(dram_resp),
+    .ddr_csr_axi_req_i(dram_csr_req),
+    .ddr_csr_axi_resp_o(dram_csr_resp),
+    .ddr_dq(sdram_dq),
+    .ddr_dqs_n(),
+    .ddr_dqs_p(),
+    .ddr_addr(sdram_a),
+    .ddr_ba({unused_ba, sdram_ba}),
+    .ddr_dm(sdram_dm),
+    .ddr_ras_n(sdram_ras_n),
+    .ddr_cas_n(sdram_cas_n),
+    .ddr_we_n(sdram_we_n),
+    .ddr_reset_n(),
+    .ddr_ck_p(sdram_clk),
+    .ddr_ck_n(),
+    .ddr_cke(sdram_cke),
+    .ddr_cs_n(sdram_cs_n),
+    .ddr_odt()
   );
+  cvwsoc_axi #(
+    .C(C),
+    .CPU_AXI_ID_WIDTH(2),
+    .cpu_axi_req_t(cpu_axi_req_t),
+    .cpu_axi_resp_t(cpu_axi_resp_t),
+    .ddr_axi_req_t(mst_axi_req_t),
+    .ddr_axi_resp_t(mst_axi_resp_t),
+    .ddr_csr_axi_req_t(mst_axi_req_t),
+    .ddr_csr_axi_resp_t(mst_axi_resp_t),
+    .ahb_axi_req_t(mst_axi_req_t),
+    .ahb_axi_resp_t(mst_axi_resp_t),
+    .wishbone_axi_req_t(mst_axi_req_t),
+    .wishbone_axi_resp_t(mst_axi_resp_t)
+  ) axi (
+    .CPUCLK_i(system_clk),
+    .BUSCLK_i(bus_clk),
+    .BUSCORERSTn_i(bus_core_rst_n),
+    .BUSRSTn_i(bus_rst_n),
+    .clk167_i(1'b0),
+    .clk200_i(1'b0),
+    .clk48MHz_raw_i(1'b0),
+    .audio_clk_i(1'b0),
+    .cpu_clk_locked_i(clock_ready),
+    .peripheral_reset_i(~rst_n),
+    .peripheral_aresetn_i(rst_n),
+    .rst_req_i(~rst_n),
+    .resetn_comb_i(rst_n),
+    .rgmii_tx125_i(tx125),
+    .rgmii_tx125_90_i(tx125_90),
+    .rgmii_ready_i(eth_ready),
+    .cpu_axi_req_i(cpu_req),
+    .cpu_axi_resp_o(cpu_resp),
+    .ddr_axi_req_o(dram_req),
+    .ddr_axi_resp_i(dram_resp),
+    .ddr_csr_axi_req_o(dram_csr_req),
+    .ddr_csr_axi_resp_i(dram_csr_resp),
+    .ahb_axi_req_o(bridge_req),
+    .ahb_axi_resp_i(bridge_resp),
+    .wishbone_axi_req_o(),
+    .wishbone_axi_resp_i('0),
+    .cpu_axi_irq_o(axi_irq),
+    .rgmii_clocks_rx(rgmii_clocks_rx),
+    .rgmii_clocks_tx(rgmii_clocks_tx),
+    .rgmii_int_n(1'b1),
+    .rgmii_mdc(rgmii_mdc),
+    .rgmii_mdio(rgmii_mdio),
+    .rgmii_rst_n(eth_resetn),
+    .rgmii_rx_ctl(rgmii_rx_ctl),
+    .rgmii_rx_data(rgmii_rx_data),
+    .rgmii_tx_ctl(rgmii_tx_ctl),
+    .rgmii_tx_data(rgmii_tx_data),
+    .vga_hsync(),
+    .vga_vsync(),
+    .vga_r_5(),
+    .vga_g_6(),
+    .vga_b_5(),
+    .usb0_dp(),
+    .usb0_dm(),
+    .usb1_dp(),
+    .usb1_dm(),
+    .SD_CLK(),
+    .SD_CD_N(1'b1),
+    .SD_CMD(),
+    .SD_DAT(),
+    .i2s_tx_mclk(),
+    .i2s_tx_lrck(),
+    .i2s_tx_sclk(),
+    .i2s_tx_sdout(),
+    .i2s_rx_mclk(),
+    .i2s_rx_lrck(),
+    .i2s_rx_sclk(),
+    .i2s_rx_sdin(1'b0)
+  );
+  assign eth_irq = axi_irq[2];
 
   cvwsoc_ahb #(
     .P(P),
-    .AXI_ID_W(2),
-    .axi_req_t(cpu_axi_req_t),
-    .axi_resp_t(cpu_axi_resp_t)
+    .AXI_ID_W($bits(bridge_req.aw.id)),
+    .axi_req_t(mst_axi_req_t),
+    .axi_resp_t(mst_axi_resp_t)
   ) ahb (
     .clk_i(system_clk),
     .rst_ni(rst_n),

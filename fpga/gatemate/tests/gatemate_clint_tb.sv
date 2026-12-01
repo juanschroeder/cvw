@@ -16,7 +16,8 @@ module gatemate_clint_tb;
   always #20 clk25 = ~clk25;
   bus_req_t req = '0;
   bus_resp_t resp;
-  wire mtip, msip;
+  wire mtip, msip, meip;
+  logic eth_irq = 0;
 
   // The simulation elaborator exposes these signals at the VexRiscv
   // AXI boundary so the same integrated CLINT can be driven with adversarial
@@ -24,7 +25,7 @@ module gatemate_clint_tb;
   fpgaTopUlx5mSoC dut (
     .clk25, .resetn, .UARTSin(1'b1), .rgmii_clocks_rx(1'b0),
     .rgmii_rx_ctl(1'b0), .rgmii_rx_data(4'b0),
-    .\cpu.wally_req (req), .\cpu.wally_resp (resp), .\cpu.mtip (mtip), .\cpu.msip (msip)
+    .\cpu.wally_req (req), .\cpu.wally_resp (resp), .\cpu.mtip (mtip), .\cpu.msip (msip), .eth_irq(eth_irq), .meip(meip)
   );
   wire clk = dut.system_clk;
 
@@ -174,6 +175,21 @@ module gatemate_clint_tb;
     receive_r(2, 0, RESP_OKAY, discarded);
     if (ahb_reads != 17) $fatal(1, "expected 17 AHB reads, observed %0d", ahb_reads);
     $display("PASS: local AHB bursts, AW/W ordering, strobes, queued ARs, ID/RLAST and backpressure");
+    check_ahb = 0;
+    check_payload = 0;
+    write_axi(32'h0c00003c, 2, 1, '1, 2, 0, 0, 0, '0, RESP_OKAY);
+    write_axi(32'h0c002000, 2, 32'h8000, '1, 2, 0, 1, 0, '0, RESP_OKAY);
+    write_axi(32'h0c200000, 2, 0, '1, 2, 0, 0, 0, '0, RESP_OKAY);
+    @(negedge clk); eth_irq = 1;
+    repeat (12) @(negedge clk);
+    if (!meip) $fatal(1, "Ethernet interrupt did not reach PLIC machine context");
+    expect_word(32'h0c200004, 2, 15);
+    eth_irq = 0;
+    repeat (12) @(negedge clk);
+    write_axi(32'h0c200004, 2, 15, '1, 2, 0, 1, 0, '0, RESP_OKAY);
+    repeat (12) @(negedge clk);
+    if (meip) $fatal(1, "PLIC interrupt did not clear after completion");
+    $display("PASS: Ethernet IRQ route, PLIC priority/enable/claim/completion");
     $finish;
   end
 

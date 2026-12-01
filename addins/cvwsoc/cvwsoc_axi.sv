@@ -43,6 +43,9 @@ module cvwsoc_axi #(
   )
   (
     input logic         CPUCLK_i,
+    input logic         rgmii_tx125_i,
+    input logic         rgmii_tx125_90_i,
+    input logic         rgmii_ready_i,
     input logic         clk167_i,
     input logic         clk200_i,
     input logic         clk48MHz_raw_i,
@@ -449,7 +452,24 @@ module cvwsoc_axi #(
   `AXI_LITE_TYPEDEF_ALL_CT(usb_axil, usb_axil_req_t, usb_axil_rsp_t, axi_addr_t, axil32_data_t, axil32_strb_t)
 
 
-  if (P.XILINX_CDC_SUPPORTED) begin : gen_xilinx_cdc
+  if (!C.bus.CpuBusAsync) begin : gen_cpu_cut
+    axi_cut #(
+      .aw_chan_t  (slv_aw_t),
+      .w_chan_t   (axi_w_t),
+      .b_chan_t   (slv_b_t),
+      .ar_chan_t  (slv_ar_t),
+      .r_chan_t   (slv_r_t),
+      .axi_req_t  (slv_req_t),
+      .axi_resp_t (slv_resp_t)
+    ) mmio_cut (
+      .clk_i       (CPUCLK),
+      .rst_ni      (peripheral_aresetn),
+      .slv_req_i   (cpu_axi_req_i),
+      .slv_resp_o  (cpu_axi_resp_o),
+      .mst_req_o   (cpu_bus_req),
+      .mst_resp_i  (cpu_bus_rsp)
+    );
+  end else if (P.XILINX_CDC_SUPPORTED) begin : gen_xilinx_cdc
     logic [MST_ID_W-1:0] m_axi_bid, m_axi_rid;
     logic [MST_ID_W-1:0] cpu_m_axi_awid, cpu_m_axi_arid;
 
@@ -1392,6 +1412,10 @@ module cvwsoc_axi #(
   end
 
   if (P.AXI_ETH_SUPPORTED) begin : gen_axi_eth
+    if (C.eth_type == CVWSOC_ETH_NONE) begin : gen_missing_eth_type
+      initial $fatal(1, "AXI Ethernet is enabled but no Ethernet IP type is configured");
+    end
+
     logic liteeth_reg_awready, liteeth_reg_wready, liteeth_reg_arready;
     logic liteeth_reg_bvalid, liteeth_reg_rvalid, liteeth_reg_rlast;
     logic [1:0] liteeth_reg_bresp, liteeth_reg_rresp;
@@ -1399,15 +1423,20 @@ module cvwsoc_axi #(
     logic [DATA_W-1:0] liteeth_reg_rdata;
 
     liteEthRGMIIAxiWrap  #(
-        .RX_BASE(P.AXI_ETH_BASE),
-        .TX_BASE(P.AXI_ETH_BASE + 'h1000),
-        .CSR_BASE(P.AXI_ETH_BASE + 'h2000),
-        .AXI_ADDR_W(ADDR_W),
-        .AXI_DATA_W(DATA_W),
-        .AXI_ID_W(MST_ID_W)
-    ) liteEthAXI   (
+      .EXTERNAL_RGMII_CLOCKS(C.eth_type == CVWSOC_ETH_LITEETH_GATEMATE),
+      .REVERSE_BUFFER_BYTES(C.eth_type != CVWSOC_ETH_LITEETH_GATEMATE),
+      .RX_BASE(P.AXI_ETH_BASE),
+      .TX_BASE(P.AXI_ETH_BASE + 'h1000),
+      .CSR_BASE(P.AXI_ETH_BASE + 'h2000),
+      .AXI_ADDR_W(ADDR_W),
+      .AXI_DATA_W(DATA_W),
+      .AXI_ID_W(MST_ID_W)
+    ) liteEthAXI (
         .bus_clk(BUSCLK),
-        .bus_resetn(BUSRSTn),   // active-low reset (for adapter/shim)
+        .bus_resetn(BUSRSTn &
+                    ((C.eth_type != CVWSOC_ETH_LITEETH_GATEMATE) || rgmii_ready_i)),
+        .rgmii_tx125(rgmii_tx125_i),
+        .rgmii_tx125_90(rgmii_tx125_90_i),
         .clk200(clk200),    // 200 MHz ref clock
         .clk200_locked(cpu_clk_locked),
 
