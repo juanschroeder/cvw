@@ -44,6 +44,9 @@ if {$board=="ArtyA7"} {
 
 if {$board=="nexysa7soc" || $board=="nexysa7rv32w64soc" || $board=="genesys2soc" || $board=="genesys2rv32soc" || $board=="genesys2rv32w64soc" || $board=="genesys2socxlnx"} {
     add_files  ../../addins/cvwsoc/cvwsoc_axi_xbar.sv
+    # readmemh resolves these relative names in synthesis run directories.
+    add_files -norecurse [list ../src/boot.mem ../src/data.mem]
+    add_files  ../../addins/cvwsoc/cvwsoc_clint.sv
     add_files  ../../addins/cvwsoc/cvwsoc_axi.sv
     add_files  ../../addins/cvwsoc/cvwsoc_ram.sv
 }
@@ -126,10 +129,10 @@ if {$board=="nexysa7soc" || $board=="nexysa7rv32w64soc" || $board=="genesys2soc"
     add_files  ../src/CopiedFiles_do_not_add_to_repo/cvwsoc/cvwsoc_pkg.sv
     add_files  ../src/CopiedFiles_do_not_add_to_repo/cvwsoc/cpu/cvwsoc_cpu_vexriscv.sv
     add_files  ../src/CopiedFiles_do_not_add_to_repo/cvwsoc/cpu/cvwsoc_cpu_cva6.sv
-    add_files  ../src/CopiedFiles_do_not_add_to_repo/cvwsoc/cpu/VexriscvCVWSoC.v
     add_files  ../src/CopiedFiles_do_not_add_to_repo/cvwsoc/cpu/cvwsoc_cpu_vexiiriscv.sv
     add_files  ../src/CopiedFiles_do_not_add_to_repo/cvwsoc/cpu/VexiiRiscv.v
     add_files  ../src/CopiedFiles_do_not_add_to_repo/cvwsoc/cpu/VexiiRiscv64.v
+    add_files  ../src/CopiedFiles_do_not_add_to_repo/cvwsoc/cpu/vexriscv/VexriscvCVWSoC.v
 
     set uberddr3_supported [expr {[info exists ::env(UBERDDR3_SUPPORTED)] ? $::env(UBERDDR3_SUPPORTED) : "0"}]
     set litedram_supported  [expr {[info exists ::env(LITEDRAM_SUPPORTED)]  ? $::env(LITEDRAM_SUPPORTED)  : "0"}]

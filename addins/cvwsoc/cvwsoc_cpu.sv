@@ -1,10 +1,14 @@
 `include "axi/typedef.svh"
 
-module cvwsoc_cpu import cvw::*; #(
+module cvwsoc_cpu
+  import cvw::*;
+  import cvwsoc_pkg::*;
+#(
   parameter cvwsoc_cfg_t C,
   parameter int unsigned AXI_ID_W = 2,
   parameter type cpu_axi_req_t = logic,
-  parameter type cpu_axi_resp_t = logic
+  parameter type cpu_axi_resp_t = logic,
+  parameter bit CLINT_SINGLE_BEAT = 0
 ) (
   input logic clk_i, rst_ni, time_clk_i,
   input logic meip_i, seip_i, external_stall_i,
@@ -13,57 +17,16 @@ module cvwsoc_cpu import cvw::*; #(
 );
 
   localparam cvw_t P = C.wally;
-  function automatic cvw_t clint_cfg(input cvw_t cfg);
-    clint_cfg = cfg;
-    // The AXI-Lite-to-APB bridge aligns accesses to the APB data width.
-    // Let this bus-facing CLINT instance use the 64-bit register view on RV32/W64.
-    if ((cfg.XLEN == 32) && (cfg.AHBW == 64)) clint_cfg.XLEN = 64;
-  endfunction
-  localparam cvw_t CLINT_P = clint_cfg(P);
   typedef logic [31:0] addr_t;
   typedef logic [AXI_ID_W-1:0] id_t;
   typedef logic [P.AHBW-1:0] data_t;
   typedef logic [P.AHBW/8-1:0] strb_t;
   typedef logic user_t;
   `AXI_TYPEDEF_ALL(cpu_int, addr_t, id_t, data_t, strb_t, user_t)
-  `AXI_LITE_TYPEDEF_ALL(clint_lite, addr_t, data_t, strb_t)
-  typedef struct packed { addr_t paddr; axi_pkg::prot_t pprot; logic psel;
-    logic penable; logic pwrite; data_t pwdata; strb_t pstrb; } clint_apb_req_t;
-  typedef struct packed { logic pready; data_t prdata; logic pslverr; } clint_apb_resp_t;
-  typedef struct packed { int unsigned idx; addr_t start_addr; addr_t end_addr; } rule_t;
-
   cpu_int_req_t wally_req;
   cpu_int_resp_t wally_resp;
-  cpu_int_req_t [1:0] demux_req;
-  cpu_int_resp_t [1:0] demux_resp;
-  clint_lite_req_t lite_req;
-  clint_lite_resp_t lite_resp;
-  //------------------------------
-  //------------------------------
-  //------------------------------
-  //------------------------------
-  //------------------------------
-  // TEST
-  cpu_int_req_t  clint_axi_req_cut;
-  cpu_int_resp_t clint_axi_resp_cut;  
-  //------------------------------
-  //------------------------------
-  //------------------------------
-  //------------------------------
-  clint_apb_req_t [0:0] apb_req;
-  clint_apb_resp_t [0:0] apb_resp;
-  // rele for axil-to-apb
-  localparam rule_t [0:0] CLINT_MAP = '{'{idx:0, start_addr:P.CLINT_BASE[31:0],
-                                            end_addr:P.CLINT_BASE[31:0] + P.CLINT_RANGE[31:0] + 1}};
-  // CLINT mtime is architecturally 64-bit; XLEN/AHBW only affect its accesses.
   logic [63:0] mtime;
   logic mtip, msip;
-  logic aw_clint, ar_clint;
-  assign aw_clint = (wally_req.aw.addr >= P.CLINT_BASE[31:0]) &&
-                    (wally_req.aw.addr <= P.CLINT_BASE[31:0] + P.CLINT_RANGE[31:0]);
-  assign ar_clint = (wally_req.ar.addr >= P.CLINT_BASE[31:0]) &&
-                    (wally_req.ar.addr <= P.CLINT_BASE[31:0] + P.CLINT_RANGE[31:0]);
-
 
   // CDC: PLIC signals.  PULP's sync preserves the two FFs as an ASYNC_REG chain
   logic meip_synced_i, seip_synced_i, external_stall_synced_i;
@@ -559,123 +522,22 @@ module cvwsoc_cpu import cvw::*; #(
   end
 
 
-  if (P.CLINT_SUPPORTED) begin : gen_clint
-    axi_demux #(
-        .AxiIdWidth(AXI_ID_W),
-        .AxiLookBits(AXI_ID_W),
-        .AtopSupport(C.bus.AtopsEnabled),
-        .aw_chan_t(cpu_int_aw_chan_t),
-        .w_chan_t(cpu_int_w_chan_t),
-        .b_chan_t(cpu_int_b_chan_t),
-        .ar_chan_t(cpu_int_ar_chan_t),
-        .r_chan_t(cpu_int_r_chan_t),
-        .axi_req_t(cpu_int_req_t),
-        .axi_resp_t(cpu_int_resp_t),
-        .NoMstPorts(2),
-        // value > 2 needed for CVA6, to prevent serialization from limiting throughput
-        .MaxTrans(8)
-    ) demux (
-        .clk_i, .rst_ni, .test_i(1'b0), .slv_req_i(wally_req),
-        .slv_aw_select_i(aw_clint ? 1'b0 : 1'b1),
-        .slv_ar_select_i(ar_clint ? 1'b0 : 1'b1),
-        .slv_resp_o(wally_resp),
-        .mst_reqs_o(demux_req),
-        .mst_resps_i(demux_resp) );
-
-    assign axi_req_o     = demux_req[1];
-    assign demux_resp[1] = axi_resp_i;
-
-
-    // Fully register ONLY the CLINT branch.
-    axi_cut #(
-        .Bypass     (1'b0),
-        .aw_chan_t  (cpu_int_aw_chan_t),
-        .w_chan_t   (cpu_int_w_chan_t),
-        .b_chan_t   (cpu_int_b_chan_t),
-        .ar_chan_t  (cpu_int_ar_chan_t),
-        .r_chan_t   (cpu_int_r_chan_t),
-        .axi_req_t  (cpu_int_req_t),
-        .axi_resp_t (cpu_int_resp_t)
-    ) i_clint_axi_cut (
-        .clk_i,
-        .rst_ni,
-
-        .slv_req_i  (demux_req[0]),
-        .slv_resp_o (demux_resp[0]),
-
-        .mst_req_o  (clint_axi_req_cut),
-        .mst_resp_i (clint_axi_resp_cut)
-    );
-
-
-    axi_to_axi_lite #(
-        .AxiAddrWidth    (32),
-        .AxiDataWidth    (P.AHBW),
-        .AxiIdWidth      (AXI_ID_W),
-        .AxiUserWidth    (1),
-        .AxiMaxWriteTxns (1),
-        .AxiMaxReadTxns  (1),
-        .full_req_t      (cpu_int_req_t),
-        .full_resp_t     (cpu_int_resp_t),
-        .lite_req_t      (clint_lite_req_t),
-        .lite_resp_t     (clint_lite_resp_t)
-    ) clint_to_lite (
-        .clk_i,
-        .rst_ni,
-        .test_i(1'b0),
-
-        .slv_req_i  (clint_axi_req_cut),
-        .slv_resp_o (clint_axi_resp_cut),
-
-        .mst_req_o  (lite_req),
-        .mst_resp_i (lite_resp)
-    );
-
-    axi_lite_to_apb #(
-        .NoApbSlaves(1),
-        .NoRules(1),
-        .AddrWidth(32),
-        .DataWidth(P.AHBW),
-        .PipelineRequest  (1'b1), // prevent combinational loop reported
-        .PipelineResponse (1'b1), // prevent combinational loop reported
-        .axi_lite_req_t(clint_lite_req_t),
-        .axi_lite_resp_t(clint_lite_resp_t),
-        .apb_req_t(clint_apb_req_t),
-        .apb_resp_t(clint_apb_resp_t),
-        .rule_t(rule_t)
-    ) clint_to_apb (
-        .clk_i,
-        .rst_ni,
-        .axi_lite_req_i(lite_req),
-        .axi_lite_resp_o(lite_resp),
-        .apb_req_o(apb_req),
-        .apb_resp_i(apb_resp),
-        .addr_map_i(CLINT_MAP) );
-
-    clint_apb #(CLINT_P) clint (
-      .PCLK(clk_i),
-      .PRESETn(rst_ni),
-      .PSEL(apb_req[0].psel),
-      .PADDR(apb_req[0].paddr[15:0]),
-      .PWDATA(apb_req[0].pwdata),
-      .PSTRB(apb_req[0].pstrb),
-      .PWRITE(apb_req[0].pwrite),
-      .PENABLE(apb_req[0].penable),
-      .PRDATA(apb_resp[0].prdata),
-      .PREADY(apb_resp[0].pready),
-      .MTIME(mtime),
-      .MTimerInt(mtip),
-      .MSwInt(msip)
-    );
-    assign apb_resp[0].pslverr = 1'b0;
-  end else begin : gen_no_clint
-    // No CLINT address range is present, so preserve the direct CPU-to-AXI path.
-    assign axi_req_o  = wally_req;
-    assign wally_resp = axi_resp_i;
-    assign mtime      = '0;
-    assign mtip       = 1'b0;
-    assign msip       = 1'b0;
-  end
-
-
+  cvwsoc_clint #(
+    .P(P),
+    .ATOP_SUPPORT(C.bus.AtopsEnabled),
+    .AXI_ID_W(AXI_ID_W),
+    .SUPPORT_BURSTS(!CLINT_SINGLE_BEAT),
+    .axi_req_t(cpu_int_req_t),
+    .axi_resp_t(cpu_int_resp_t)
+  ) clint (
+    .clk_i,
+    .rst_ni,
+    .slv_req_i(wally_req),
+    .slv_resp_o(wally_resp),
+    .mst_req_o(axi_req_o),
+    .mst_resp_i(axi_resp_i),
+    .mtime_o(mtime),
+    .mtip_o(mtip),
+    .msip_o(msip)
+  );
 endmodule

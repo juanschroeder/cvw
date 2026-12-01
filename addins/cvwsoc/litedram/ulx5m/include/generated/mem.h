@@ -1,0 +1,7 @@
+#ifndef __GENERATED_MEM_H
+#define __GENERATED_MEM_H
+#ifndef MAIN_RAM_BASE
+#define MAIN_RAM_BASE 0x80000000L
+#endif
+#define MAIN_RAM_SIZE 0x04000000L
+#endif

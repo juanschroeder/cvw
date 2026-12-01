@@ -84,7 +84,7 @@ module cvwsoc_ahb import cvw::*; #(
     .HRDATA, .HREADY, .HRESP);
 
   // cvwsoc_system with AHB peripherals
-  cvwsoc_system #(P) system (
+  cvwsoc_system #(.P(P)) system (
     .HCLK(clk_i), .HRESETn(rst_ni), .HADDR(system_haddr), .HWDATA, .HWSTRB,
     .HWRITE, .HSIZE, .HBURST, .HPROT, .HTRANS, .HMASTLOCK,
     .HRDATA, .HREADY, .HRESP,

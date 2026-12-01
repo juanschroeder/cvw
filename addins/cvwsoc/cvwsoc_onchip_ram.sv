@@ -1,4 +1,6 @@
-module cvwsoc_onchip_ram import cvw::*; #(parameter cvw_t P) (
+module cvwsoc_onchip_ram import cvw::*; #(
+  parameter cvw_t P
+) (
   input  logic                 HCLK,
   input  logic                 HRESETn,
   input  logic                 HSEL,
@@ -14,7 +16,7 @@ module cvwsoc_onchip_ram import cvw::*; #(parameter cvw_t P) (
 );
 
   if (P.UNCORE_RAM_SUPPORTED) begin : ramgen
-    ram_ahb #(.P(P), .RANGE(P.UNCORE_RAM_RANGE), .PRELOAD(P.UNCORE_RAM_PRELOAD))
+    cvwsoc_ram_ahb #(.P(P), .RANGE(P.UNCORE_RAM_RANGE), .PRELOAD(P.UNCORE_RAM_PRELOAD))
     ram (
       .HCLK, .HRESETn, .HSELRam(HSEL), .HADDR, .HWRITE, .HREADY,
       .HTRANS, .HWDATA, .HWSTRB,

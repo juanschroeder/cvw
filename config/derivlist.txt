@@ -110,6 +110,7 @@ deriv fpganexysa7 fpga
 EXT_MEM_RANGE       64'h07FFFFFF
 
 deriv fpganexysa7soc fpganexysa7
+BOOTROM_CVWSOC              1
 XILINX_AXI_DMA_SUPPORTED    0
 XILINX_CDC_SUPPORTED        0
 XILINX_XBAR_SUPPORTED       0
@@ -152,6 +153,7 @@ deriv fpganexysa7rv32 fpgarv32
 EXT_MEM_RANGE       64'h7FFFFFF
 
 deriv fpganexysa7rv32soc fpganexysa7rv32
+BOOTROM_CVWSOC              1
 XILINX_AXI_DMA_SUPPORTED    0
 XILINX_AXI_BR_SUPPORTED     0
 XILINX_CDC_SUPPORTED        0
@@ -231,6 +233,7 @@ CPU_VEXRISCV_ENABLED        1
 
 
 deriv fpgagenesys2soc fpgagenesys2
+BOOTROM_CVWSOC              1
 XILINX_AXI_BR_SUPPORTED     0
 XILINX_CDC_SUPPORTED        0
 XILINX_XBAR_SUPPORTED       0
@@ -300,6 +303,7 @@ AXI_IDMA_SUPPORTED          0
 
 deriv fpgagenesys2rv32 fpgarv32
 EXT_MEM_RANGE       64'h3FFFFFFF
+BOOTROM_CVWSOC              1
 
 deriv fpgagenesys2rv32soc fpgagenesys2rv32
 XILINX_AXI_BR_SUPPORTED     0
@@ -431,6 +435,35 @@ CPU_VEXIIRISCV_ENABLED       1
 
 deriv fpganexysa7vexiisoc fpganexysa7soc
 CPU_VEXIIRISCV_ENABLED       1
+
+# Firmware-only selections; the parent hardware parameters are unchanged.
+deriv fpgagenesys2splsoc fpgagenesys2soc
+BOOTROM_CVWSOC            1
+
+deriv fpgagenesys2rv32splsoc fpgagenesys2rv32soc
+BOOTROM_CVWSOC            1
+
+# GateMate A1 / ULX5M-GS v005: frozen RV32IMA/W32, SDRAM and RGMII.
+deriv fpgaulx5mgsvexsoc fpgagenesys2vexsoc
+# The frozen CPU RTL defines its ISA and caches; Wally CPU settings are unused.
+AHBW                       32
+FPGA_UART_BAUD             115200
+FPGA_DIAGNOSTICS            1
+EXT_MEM_RANGE              64'h03FFFFFF
+UBERDDR3_SUPPORTED          0
+LITEDRAM_SUPPORTED          1
+WISHBONE_SUPPORTED          0
+AXI_VGA_SUPPORTED           0
+AXI_USB_SUPPORTED           0
+AXI_SDHCI_SUPPORTED         0
+AXIS_IDMA_SUPPORTED         0
+AXIS_I2S_SUPPORTED          0
+SDC_SUPPORTED              0
+SPI_SUPPORTED              0
+GPIO_SUPPORTED             0
+BOOTROM_CVWSOC             1
+UNCORE_RAM_RANGE           64'h3FFF
+
 
 # ** LLC BUILDS **
 # CVA6 HPDcache + LLC has a known issue and internal config override with

@@ -164,6 +164,8 @@ localparam logic [63:0] DTIM_RANGE       = 64'h007FFFFF;
 localparam logic IROM_SUPPORTED = 0;
 localparam logic [63:0] IROM_BASE        = 64'h80000000;
 localparam logic [63:0] IROM_RANGE       = 64'h007FFFFF;
+// Firmware selection for FPGA/software builds; inherited by derivatives.
+localparam logic BOOTROM_CVWSOC = 0;
 localparam logic BOOTROM_SUPPORTED = 1;
 localparam logic [63:0] BOOTROM_BASE     = 64'h00001000;
 localparam logic [63:0] BOOTROM_RANGE    = 64'h00000FFF;
@@ -298,3 +300,7 @@ localparam DIVCOPIES = 32'd2;
 localparam logic USE_SRAM = 0;
 
 `include "config-shared.vh"
+
+// Board build/firmware settings; zero means unspecified for existing targets.
+localparam int FPGA_UART_BAUD = 0;
+localparam logic FPGA_DIAGNOSTICS = 0;

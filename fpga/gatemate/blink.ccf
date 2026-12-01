@@ -1,0 +1,12 @@
+# Exact custom _status_leds order in the working reference:
+# https://github.com/goran-mahovlic/ulx5m-litex-ai/blob/main/ulx5m-gs-linux-sbc/gateware/target_soc.py
+# The generic LiteX platform has a different ordering for LEDs 4..7.
+Net "clk25" Loc = "IO_SB_A8" | SCHMITT_TRIGGER = true;
+Net "status_led[0]" Loc = "IO_SB_A0" | DRIVE = 3;
+Net "status_led[1]" Loc = "IO_SB_B0" | DRIVE = 3;
+Net "status_led[2]" Loc = "IO_SB_A1" | DRIVE = 3;
+Net "status_led[3]" Loc = "IO_SB_B1" | DRIVE = 3;
+Net "status_led[4]" Loc = "IO_SB_B2" | DRIVE = 3;
+Net "status_led[5]" Loc = "IO_SB_A2" | DRIVE = 3;
+Net "status_led[6]" Loc = "IO_SB_B3" | DRIVE = 3;
+Net "status_led[7]" Loc = "IO_SB_A3" | DRIVE = 3;

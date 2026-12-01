@@ -33,6 +33,7 @@ module hifive_cvw_cosim;
   localparam cvwsoc_cpu_type_t CpuType = cvwsoc_cpu_from_wally_cfg(P_COSIM);
   localparam cvwsoc_bus_config_t BusCfg = '{
     AtopsEnabled: cvwsoc_cpu_uses_atops(CpuType),
+    CpuBusAsync: 1'b1,
     xbar: '{
             MaxMstTrans: 16,
             MaxSlvTrans: 16,
@@ -54,6 +55,7 @@ module hifive_cvw_cosim;
     cpu:      CpuType,
     bus:      BusCfg,
     mem_type: CVWSOC_MEM_XILINX_DDR2, // semantic only; cvwsoc_ram is absent
+    eth_type: CVWSOC_ETH_LITEETH_XILINX,
     idma_config: '{AxisDescReqCut: 1'b1},
     vga_config:     '{
                         CutSplitterPath: 1'b0,
