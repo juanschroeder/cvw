@@ -110,6 +110,7 @@ deriv fpganexysa7 fpga
 EXT_MEM_RANGE       64'h07FFFFFF
 
 deriv fpganexysa7soc fpganexysa7
+BOOTROM_CVWSOC              1
 XILINX_AXI_DMA_SUPPORTED    0
 XILINX_CDC_SUPPORTED        0
 XILINX_XBAR_SUPPORTED       0
@@ -152,6 +153,7 @@ deriv fpganexysa7rv32 fpgarv32
 EXT_MEM_RANGE       64'h7FFFFFF
 
 deriv fpganexysa7rv32soc fpganexysa7rv32
+BOOTROM_CVWSOC              1
 XILINX_AXI_DMA_SUPPORTED    0
 XILINX_AXI_BR_SUPPORTED     0
 XILINX_CDC_SUPPORTED        0
@@ -231,6 +233,7 @@ CPU_VEXRISCV_ENABLED        1
 
 
 deriv fpgagenesys2soc fpgagenesys2
+BOOTROM_CVWSOC              1
 XILINX_AXI_BR_SUPPORTED     0
 XILINX_CDC_SUPPORTED        0
 XILINX_XBAR_SUPPORTED       0
@@ -300,6 +303,7 @@ AXI_IDMA_SUPPORTED          0
 
 deriv fpgagenesys2rv32 fpgarv32
 EXT_MEM_RANGE       64'h3FFFFFFF
+BOOTROM_CVWSOC              1
 
 deriv fpgagenesys2rv32soc fpgagenesys2rv32
 XILINX_AXI_BR_SUPPORTED     0
