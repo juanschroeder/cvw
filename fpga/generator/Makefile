@@ -100,7 +100,7 @@ nexysa7vexsoc: export MEM_WIDTH  :=  64
 
 nexysa7vexiirv32soc: export board := nexysa7rv32w64soc
 nexysa7vexiirv32soc: export boardconfig := nexysa7vexiirv32soc
-nexysa7vexiirv32soc: export SYSTEMCLOCK := 25000000
+nexysa7vexiirv32soc: export SYSTEMCLOCK := 100000000
 nexysa7vexiirv32soc: export SPL_DEVICE_TREE := cvwsoc-spl-nexysa7rv32
 nexysa7vexiirv32soc: export MEM_WIDTH := 64
 nexysa7vexiirv32soc: export litedramconfig := nexysa7soc
@@ -108,7 +108,7 @@ nexysa7vexiirv32soc: FPGA_NEXYSA7RV32W64SOC
 
 nexysa7vexiisoc: export board := nexysa7soc
 nexysa7vexiisoc: export boardconfig := nexysa7vexiisoc
-nexysa7vexiisoc: export SYSTEMCLOCK := 20000000
+nexysa7vexiisoc: export SYSTEMCLOCK := 80000000
 nexysa7vexiisoc: export SPL_DEVICE_TREE := cvwsoc-spl-nexysa7
 nexysa7vexiisoc: export MEM_WIDTH := 64
 nexysa7vexiisoc: export litedramconfig := nexysa7soc
@@ -185,14 +185,14 @@ genesys2vexsoc: FPGA_GENESYS2RV32SOC
 # VEXII
 genesys2vexiirv32soc: export board := genesys2rv32w64soc
 genesys2vexiirv32soc: export boardconfig := genesys2vexiirv32soc
-genesys2vexiirv32soc: export SYSTEMCLOCK := 110000000
+genesys2vexiirv32soc: export SYSTEMCLOCK := 120000000
 genesys2vexiirv32soc: export SPL_DEVICE_TREE := cvwsoc-spl-genesys2vex
 genesys2vexiirv32soc: export MEM_WIDTH := 64
 genesys2vexiirv32soc: FPGA_GENESYS2RV32SOC
 
 genesys2vexiisoc: export board := genesys2soc
 genesys2vexiisoc: export boardconfig := genesys2vexiisoc
-genesys2vexiisoc: export SYSTEMCLOCK := 70000000
+genesys2vexiisoc: export SYSTEMCLOCK := 90000000
 genesys2vexiisoc: export SPL_DEVICE_TREE := cvwsoc-spl-genesys2vexii
 genesys2vexiisoc: export MEM_WIDTH := 64
 genesys2vexiisoc: FPGA_GENESYS2SOC

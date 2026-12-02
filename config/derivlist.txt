@@ -117,7 +117,7 @@ XILINX_XBAR_SUPPORTED       0
 AXI_XBAR_OPT_SUPPORTED      1
 XILINX_AXI_BR_SUPPORTED     0
 LITEDRAM_SUPPORTED          1
-BOOTROM_RANGE           64'h3FFF
+BOOTROM_RANGE           64'hFFFF
 WISHBONE_SUPPORTED      1
 WISHBONE_BASE           64'h11000000
 WISHBONE_RANGE          64'h00FFFFFF
@@ -139,10 +139,13 @@ UNCACHED_MEM_RANGE      64'h000FFFFF
 AXI_SDHCI_SUPPORTED     1
 AXI_SDHCI_BASE          64'h10090000
 AXI_SDHCI_RANGE         64'h00001FFF
-# The ones below currently do not fit in this build. To be enabled after future optimisations
-#AXI_USB_SUPPORTED       1
-#AXI_USB_BASE            64'h100C0000
-#AXI_USB_RANGE           64'h00000FFF
+AXI_USB_SUPPORTED       1
+AXI_USB_BASE            64'h100C0000
+AXI_USB_RANGE           64'h00000FFF
+# Temporary trick to make Wally RV64 fit in the Nexys A7
+ITLB_ENTRIES           32'd16
+DTLB_ENTRIES           32'd16
+# Still not fitting
 #AXIS_IDMA_SUPPORTED     1
 #AXIS_IDMA_BASE          64'h10082000
 #AXIS_IDMA_RANGE         64'h00000FFF
@@ -183,10 +186,9 @@ LITEDRAM_SUPPORTED      1
 AXI_SDHCI_SUPPORTED     1
 AXI_SDHCI_BASE          64'h10090000
 AXI_SDHCI_RANGE         64'h00001FFF
-# The ones below currently do not fit in this build. To be enabled after future optimisations
-#AXI_USB_SUPPORTED       1
-#AXI_USB_BASE            64'h100C0000
-#AXI_USB_RANGE           64'h00000FFF
+AXI_USB_SUPPORTED       1
+AXI_USB_BASE            64'h100C0000
+AXI_USB_RANGE           64'h00000FFF
 
 
 deriv fpganexysa7rv32w64soc fpganexysa7rv32soc
@@ -435,6 +437,13 @@ CPU_VEXIIRISCV_ENABLED       1
 
 deriv fpganexysa7vexiisoc fpganexysa7soc
 CPU_VEXIIRISCV_ENABLED       1
+# Re-enable what was disabled for fpganexysa7soc (Wally RV64)
+AXIS_IDMA_SUPPORTED     1
+AXIS_IDMA_BASE          64'h10082000
+AXIS_IDMA_RANGE         64'h00000FFF
+AXIS_I2S_SUPPORTED      1
+ITLB_ENTRIES           32'd32
+DTLB_ENTRIES           32'd32
 
 # Firmware-only selections; the parent hardware parameters are unchanged.
 deriv fpgagenesys2splsoc fpgagenesys2soc
