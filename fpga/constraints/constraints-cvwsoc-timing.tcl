@@ -155,7 +155,9 @@ if {[llength $cvwsoc_sdhci_ports] && [llength $cvwsoc_sdhci_clocks] == 1} {
   # while all CMD/DAT logic is synchronous to aclk.  Constrain the pads to
   # that actual bus clock instead of propagating a generated clock through
   # SD_CLK.  The external SD clock rate is selected by the controller's
-  # implementation and software-programmable divider.
+  # implementation and software-programmable divider. These inherited bus-clock
+  # pad budgets do not by themselves prove card-relative setup/hold: validate
+  # SD_CLK versus CMD/DAT pad skew and the board/card delays at the selected rate.
   set_input_delay  -clock $cvwsoc_sdhci_clocks -max -5.000 $cvwsoc_sdhci_ports
   set_input_delay  -clock $cvwsoc_sdhci_clocks -min  5.000 $cvwsoc_sdhci_ports
   set_output_delay -clock $cvwsoc_sdhci_clocks -max -3.000 $cvwsoc_sdhci_ports
