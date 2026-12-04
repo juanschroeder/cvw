@@ -82,12 +82,6 @@ package cvwsoc_pkg;
   } cvwsoc_vga_config_t;
 
   typedef struct packed {
-    // Register block-size configuration before the SDHCI data path. This
-    // breaks the reg-logic -> data-buffer -> reg-logic timing feedback path.
-    bit             CutDataRegPath;
-  } cvwsoc_sdhci_config_t;
-
-  typedef struct packed {
     cvw_t                   wally;
     cvwsoc_cpu_type_t       cpu;
     cvwsoc_bus_config_t     bus;
@@ -95,7 +89,6 @@ package cvwsoc_pkg;
     cvwsoc_eth_type_t       eth_type;
     cvwsoc_idma_config_t    idma_config;
     cvwsoc_vga_config_t     vga_config;
-    cvwsoc_sdhci_config_t   sdhci_config;
   } cvwsoc_cfg_t;
 
   localparam int unsigned XBAR_MAX_SLV = 7;

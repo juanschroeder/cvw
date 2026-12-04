@@ -18,9 +18,7 @@ module axi_sdhci_wrap #(
   parameter int unsigned AXI_ADDR_W  = 32,
   parameter int unsigned AXI_DATA_W  = 64,
   parameter int unsigned AXI_ID_W    = 4,
-  parameter int unsigned AXI_USER_W  = 1,
-  // Optional timing cut for the SDHCI register-to-data-path feedback path.
-  parameter bit          CutDataRegPath = 1'b0
+  parameter int unsigned AXI_USER_W  = 1
 ) (
   input  logic        aclk,
   input  logic        aresetn,
@@ -393,7 +391,6 @@ module axi_sdhci_wrap #(
         .reg_rsp_t   ( reg_resp_t ),
         // Pre-divider to be < 63 MHz in all cases
         .ClkPreDiv(4),
-        .CutDataRegPath(CutDataRegPath),
         .TimeoutDivider(1),
         // Keep the existing debounce setting for now; this only affects
         // card-detect stabilization, not the command/data engine.
