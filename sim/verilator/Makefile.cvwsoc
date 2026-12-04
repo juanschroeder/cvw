@@ -87,7 +87,8 @@ CONFIG ?= $(if $(CVWSOC_VEXIIRISCV),$(if $(CVWSOC_RV32),fpgagenesys2vexiirv32soc
 CONFIG_VH ?= $(WALLY)/config/deriv/$(CONFIG)/config.vh
 # Derive configurations with make -C sim deriv before invoking this Makefile.
 override CVWSOC_SPL := $(filter 1,$(shell sed -n 's/.*BOOTROM_CVWSOC *= *\([01]\);/\1/p' "$(CONFIG_VH)" 2>/dev/null))
-BOOTROM ?= $(if $(CVWSOC_SPL),1,0)
+SPL_PROFILE ?= sd
+BOOTROM ?= 0
 CVWSOC_BOOTROM := $(filter $(BOOL_TRUE),$(BOOTROM))
 SDHCI ?= 0
 CVWSOC_SIM_SDHCI := $(filter $(BOOL_TRUE),$(SDHCI))
@@ -284,7 +285,7 @@ SPL_LITEDRAM := 0
 SPL_LITEDRAM_DIR :=
 CVWSOC_BOOTROM_MEMH := $(SPL_DIR)/boot.mem
 CVWSOC_DATA_MEMH := $(SPL_DIR)/data.mem
-CVWSOC_BOOTROM_MEMH_DEPS := cvwsoc-spl
+CVWSOC_BOOTROM_MEMH_DEPS := $(if $(CVWSOC_BOOTROM),cvwsoc-spl)
 else
 CVWSOC_BOOTROM_MEMH ?= $(WALLY)/fpga/src/boot.mem
 CVWSOC_DATA_MEMH ?= $(WALLY)/fpga/src/data.mem
@@ -739,6 +740,10 @@ VERILATOR_USER_CPPFLAGS += -DCVWSOC_FULL_TB
 define RUN_VERILATOR
 	mkdir -p $(VERILATOR_DIR)/logs
 @args='$(PLUS_ARGS) $(EXTRA_PLUS_ARGS) $(CVWSOC_BOOTROM_PLUS_ARGS) +VERILATOR_THREADS=$(THREADS) +UART_STDOUT=$(UART_STDOUT) +UART_TIMESTAMP=$(UART_TIMESTAMP) +UART_SHELL_TAGS=$(UART_SHELL_TAGS) +HEARTBEAT_SPEED_INTERVAL_CYCLES=$(HEARTBEAT_SPEED_INTERVAL_CYCLES) +UART_PTY_TX=$(UART_PTY_TX)'; \
+	if [[ -n "$(CVWSOC_BOOTROM)" ]]; then \
+	  if [[ ! -s "$(CVWSOC_BOOTROM_MEMH)" ]]; then echo "Missing or empty boot memory image: $(CVWSOC_BOOTROM_MEMH)" >&2; exit 1; fi; \
+	  if [[ ! -s "$(CVWSOC_DATA_MEMH)" ]]; then echo "Missing or empty boot memory image: $(CVWSOC_DATA_MEMH)" >&2; exit 1; fi; \
+	fi; \
 	if [[ -n "$(BOOTROM_BIN)" ]]; then args="$$args +BOOTROM_BIN=$(BOOTROM_BIN)"; fi; \
 	if [[ -n "$(EXT_RAM_BIN)" ]]; then args="$$args +EXT_RAM_BIN=$(EXT_RAM_BIN)"; fi; \
 	if [[ -n "$(CVWSOC_SD_IMAGE_DEPS)" ]]; then args="$$args +SD_IMAGE=$(CVWSOC_SD_IMAGE)"; fi; \
@@ -1325,6 +1330,7 @@ cleantb:
 		$(VERILATOR_DIR)/wkdir/$(CONFIG)_cvwsoc_trace \
 		$(VERILATOR_DIR)/wkdir/$(CONFIG)_cvwsoc_i2s \
 		$(VERILATOR_DIR)/wkdir/$(CONFIG)_cvwsoc_trace_i2s \
+		$(VERILATOR_DIR)/wkdir/$(CONFIG)_cvwsoc_pgo2 \
 		$(VERILATOR_DIR)/logs/testbench_cvwsoc*.out \
 		$(VERILATOR_DIR)/logs/testbench_cvwsoc*.pid \
 		$(RUNCMD_FILE) \
