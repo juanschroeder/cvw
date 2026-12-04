@@ -1537,7 +1537,6 @@ module cvwsoc_axi #(
       .AXI_DATA_W ( DATA_W   ),
       .AXI_ID_W   ( MST_ID_W ),
       .AXI_USER_W ( 1        ),
-      .InsertRegClkBuf ( C.sdhci_config.InsertRegClkBuf ),
       .CutDataRegPath ( C.sdhci_config.CutDataRegPath )
     ) sdhci_i (
       .aclk    (BUSCLK),

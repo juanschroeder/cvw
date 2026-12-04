@@ -63,7 +63,6 @@ module hifive_cvw_cosim;
                         MaxReadTxns: 4
                     },
     sdhci_config:'{
-                    InsertRegClkBuf: 1'b0,
                     CutDataRegPath: 1'b0
                 }
   };

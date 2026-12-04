@@ -464,8 +464,6 @@ PreProcessFilesSoC: PreProcessFiles
 	sed -i -E 's/^([[:space:]]*module[[:space:]]+)lfsr([[:space:]]*#)/\1lfsr_cva6\2/' $(PULP_LFSR)
 	find $(CVA6_DIR) -type f \( -name "*.sv" -o -name "*.svh" -o -name "*.v" \) -print0 | \
 	  xargs -0 sed -i -E 's/\<lfsr\>([[:space:]]*#[[:space:]]*\()/lfsr_cva6\1/g'
-	# patch common-cells
-	patch -d "$(PULP_DIR)/common_cells" -p1 -N --forward < "$(PULP_DIR)/0001-common-cells-clk-div-insert-regional-buf.patch"
 	# patch AXI
 	patch -d "$(PULP_DIR)/axi" -p1 -N --forward < "$(PULP_DIR)/0001-axi-burst-splitter-max-burst-beats.patch"
 	patch -d "$(PULP_DIR)/axi" -p1 -N --forward < "$(PULP_DIR)/0002-axi-burst-splitter-cut-path-param.patch"

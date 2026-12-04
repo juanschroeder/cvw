@@ -178,7 +178,6 @@ module fpgaTop #(parameter logic RVVI_SYNTH_SUPPORTED = 0)
                         MaxReadTxns: 4
                     },
     sdhci_config:   '{
-                        InsertRegClkBuf: 1'b0,
                         //CutDataRegPath: 1'b1 // Doesn't seem to be helping SDHCI timing
                         CutDataRegPath: 1'b0
                     }

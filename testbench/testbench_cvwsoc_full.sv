@@ -77,7 +77,6 @@ module testbench_cvwsoc_full #(
                     MaxReadTxns: 4
                 },
     sdhci_config: '{
-                InsertRegClkBuf: 0, 
                 CutDataRegPath: 0
             }
   };

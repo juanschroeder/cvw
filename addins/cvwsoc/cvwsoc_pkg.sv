@@ -82,7 +82,6 @@ package cvwsoc_pkg;
   } cvwsoc_vga_config_t;
 
   typedef struct packed {
-    bit             InsertRegClkBuf; // Xilinx 7-series SDHCI clock-mux hop
     // Register block-size configuration before the SDHCI data path. This
     // breaks the reg-logic -> data-buffer -> reg-logic timing feedback path.
     bit             CutDataRegPath;
