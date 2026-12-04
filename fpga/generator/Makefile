@@ -251,7 +251,7 @@ define VIVADO_TCL
 script -q -c "vivado -mode tcl -source $(1)" /dev/null 2>&1 | tee $(2) | $(VIVADO_COLOR)
 endef
 
-SPL_DIR = $(abspath build/$(board)/spl-$(SPL_PROFILE))
+SPL_DIR = $(abspath build/$(boardconfig)/spl-$(SPL_PROFILE))
 include ../spl/build.mk
 
 .PHONY: fpga-spl-rom
