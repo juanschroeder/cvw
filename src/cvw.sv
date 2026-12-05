@@ -201,6 +201,7 @@ typedef struct packed {
   logic         CPU_CVA6_ENABLED;
   logic         CPU_VEXRISCV_ENABLED;
   logic         CPU_VEXIIRISCV_ENABLED;
+  logic         CPU_NAXRISCV_ENABLED;
   logic         CPU_CVA6SP_ENABLED;
 
 // Test modes

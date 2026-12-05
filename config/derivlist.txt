@@ -1912,3 +1912,26 @@ ZICCLSM_SUPPORTED 1
 # New rv64gc config for cache simulation purposes
 # Ensures we do not override the rv64gc wkdir/logs/etc between cache and regular runs
 derive cache_rv64gc rv64gc
+
+# Naxriscv: CPU not yet configurable from cvwsoc configuration system
+#           See CvwNaxGen.scala for CPU configuration parameters
+# RV64
+deriv fpgagenesys2naxsoc fpgagenesys2soc
+CPU_NAXRISCV_ENABLED        1
+
+# RV32
+deriv fpgagenesys2naxrv32soc fpgagenesys2rv32w64soc
+CPU_NAXRISCV_ENABLED        1
+
+deriv fpganexysa7naxrv32soc fpganexysa7rv32w64soc
+CPU_NAXRISCV_ENABLED       1
+
+deriv fpganexysa7naxsoc fpganexysa7soc
+CPU_NAXRISCV_ENABLED       1
+# Re-enable what was disabled for fpganexysa7soc (Wally RV64)
+AXIS_IDMA_SUPPORTED     1
+AXIS_IDMA_BASE          64'h10082000
+AXIS_IDMA_RANGE         64'h00000FFF
+AXIS_I2S_SUPPORTED      1
+ITLB_ENTRIES           32'd32
+DTLB_ENTRIES           32'd32

@@ -237,13 +237,15 @@ module testbench_cvwsoc_full #(
         next_heartbeat_cycle <= next_heartbeat_cycle + HEARTBEAT_CYCLES;
       end
 
-      if (!kernel_entry_seen && InstrValidM && PCM == KERNEL_ENTRY_PC) begin
+      if (!kernel_entry_seen && ((InstrValidM && PCM == KERNEL_ENTRY_PC) ||
+          (nax_retire_mask[0] && nax_retire_pc[0] == KERNEL_ENTRY_PC) ||
+          (nax_retire_mask[1] && nax_retire_pc[1] == KERNEL_ENTRY_PC))) begin
         $display("[milestone] reached kernel entry pc=%016h at cycle=%0d",
-                 PCM, cycle_count + 1);
+                 KERNEL_ENTRY_PC, cycle_count + 1);
         if (uart_log_enable)
           $fwrite(uart_file,
                   "[milestone] reached kernel entry pc=%016h at cycle=%0d\n",
-                  PCM, cycle_count + 1);
+                  KERNEL_ENTRY_PC, cycle_count + 1);
         kernel_entry_seen <= 1'b1;
       end
 
@@ -354,6 +356,17 @@ module testbench_cvwsoc_full #(
   logic [SP.XLEN-1:0] PCM;
   logic InstrValidM, TrapM, StallM, FlushM;
   logic [31:0] InstrM;
+  // Either NaxRiscv retirement lane can reach the boot milestone.
+  logic [1:0] nax_retire_mask;
+  logic [1:0][SP.XLEN-1:0] nax_retire_pc;
+  if (CpuType == CVWSOC_CPU_NAXRISCV) begin : gen_nax_retire
+    assign nax_retire_mask = cpu.gen_cpu_naxriscv.naxriscv.dbg_retire_mask;
+    assign nax_retire_pc = cpu.gen_cpu_naxriscv.naxriscv.dbg_pc_lanes;
+  end else begin : gen_no_nax_retire
+    assign nax_retire_mask = '0;
+    assign nax_retire_pc = '0;
+  end
+
   // IFU/cache observation: distinguishes a bad AXI refill from corruption
   // introduced while selecting, spilling, or decoding a cached instruction.
   logic [SP.XLEN-1:0] dbg_pcf, dbg_pcd;

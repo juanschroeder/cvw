@@ -250,6 +250,7 @@ localparam logic AXIS_I2S_SUPPORTED = 0;
 localparam logic CPU_CVA6_ENABLED = 0;
 localparam logic CPU_VEXRISCV_ENABLED = 0;
 localparam logic CPU_VEXIIRISCV_ENABLED = 0;
+localparam logic CPU_NAXRISCV_ENABLED = 0;
 localparam logic CPU_CVA6SP_ENABLED = 0;
 
 // Bus Interface width
