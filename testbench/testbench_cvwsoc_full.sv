@@ -75,11 +75,7 @@ module testbench_cvwsoc_full #(
     vga_config: '{  CutSplitterPath: 0, 
                     BufferDepth: 32, 
                     MaxReadTxns: 4
-                },
-    sdhci_config: '{
-                InsertRegClkBuf: 0, 
-                CutDataRegPath: 0
-            }
+                }
   };
   localparam int ID_W = 2;
   localparam int NS = gen_xbar_out(SP).n_slv;

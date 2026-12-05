@@ -61,11 +61,7 @@ module hifive_cvw_cosim;
                         CutSplitterPath: 1'b0,
                         BufferDepth: 4,
                         MaxReadTxns: 4
-                    },
-    sdhci_config:'{
-                    InsertRegClkBuf: 1'b0,
-                    CutDataRegPath: 1'b0
-                }
+                    }
   };
 
   localparam xbar_out_t XBAR_OUT = gen_xbar_out(P_COSIM);

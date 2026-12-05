@@ -96,10 +96,6 @@ module fpgaTop #(parameter logic RVVI_SYNTH_SUPPORTED = 0) (
     vga_config: '{  CutSplitterPath: 1'b1, 
                     BufferDepth: 16, 
                     MaxReadTxns: 4
-                },
-    sdhci_config: '{
-                    InsertRegClkBuf: 1'b1, 
-                    CutDataRegPath: 1'b0
                 }
   };
 
