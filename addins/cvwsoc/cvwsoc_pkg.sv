@@ -21,7 +21,8 @@ package cvwsoc_pkg;
     CVWSOC_CPU_CVA6,
     CVWSOC_CPU_VEXRISCV,
     CVWSOC_CPU_CVA6SP,
-    CVWSOC_CPU_VEXIIRISCV
+    CVWSOC_CPU_VEXIIRISCV,
+    CVWSOC_CPU_NAXRISCV
   } cvwsoc_cpu_type_t;
 
   typedef enum logic [1:0] {
@@ -31,6 +32,7 @@ package cvwsoc_pkg;
   } cvwsoc_eth_type_t;
 
   function automatic cvwsoc_cpu_type_t cvwsoc_cpu_from_wally_cfg(input cvw_t cfg);
+    if (cfg.CPU_NAXRISCV_ENABLED) return CVWSOC_CPU_NAXRISCV;
     if (cfg.CPU_VEXIIRISCV_ENABLED) return CVWSOC_CPU_VEXIIRISCV;
     if (cfg.CPU_VEXRISCV_ENABLED) return CVWSOC_CPU_VEXRISCV;
     if (cfg.CPU_CVA6SP_ENABLED)   return CVWSOC_CPU_CVA6SP;

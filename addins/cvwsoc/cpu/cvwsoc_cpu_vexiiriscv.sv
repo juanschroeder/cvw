@@ -26,14 +26,15 @@ module cvwsoc_cpu_vexiiriscv import cvw::*; #(
   localparam int unsigned AddrWidth = 32;
   localparam int unsigned DataWidth = P.AHBW;
   localparam int unsigned StrbWidth = P.AHBW / 8;
-  // ID-less native interfaces use one tied-zero bit at the mux inputs.
+  // All three native interfaces are ID-less. Their mux input ID is tied zero.
   localparam int unsigned NativeIdWidth = 1;
   localparam int unsigned MuxIdWidth = NativeIdWidth + $clog2(NumPorts);
   localparam int unsigned MaxWriteTxns = 8;
   localparam int unsigned MaxUniqueIds = NumPorts;
   localparam int unsigned MaxTxnsPerId = 8;
 
-  // Native ports share data widths; the mux adds source bits to their IDs.
+  // axi_mux prepends the source-port index to that one-bit zero ID, producing
+  // three-bit IDs that distinguish fetch, cached and uncached traffic.
   typedef logic [AddrWidth-1:0] addr_t;
   typedef logic [NativeIdWidth-1:0] vex_id_t;
   typedef logic [MuxIdWidth-1:0] mux_id_t;
@@ -403,7 +404,7 @@ module cvwsoc_cpu_vexiiriscv import cvw::*; #(
     vex_req[UncachedPort].r_ready = p2_r_ready;
   end
 
-  // Preserve native IDs through the mux, then remap to the SoC ID width.
+  // The mux permits eight outstanding writes across the native ports.
   axi_mux #(
     .SlvAxiIDWidth(NativeIdWidth),
     .NoSlvPorts(NumPorts),
@@ -430,6 +431,9 @@ module cvwsoc_cpu_vexiiriscv import cvw::*; #(
     .mst_req_o(mux_req),
     .mst_resp_i(mux_resp)
   );
+  // The remapper tracks three unique source IDs and up to eight transactions
+  // per ID. Read and write mappings are separate; response IDs are restored
+  // before returning to the native ports.
   axi_id_remap #(
     .AxiSlvPortIdWidth(MuxIdWidth),
     .AxiSlvPortMaxUniqIds(MaxUniqueIds),

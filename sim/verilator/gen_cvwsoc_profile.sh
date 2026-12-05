@@ -24,6 +24,8 @@ usage() {
     echo "  vex-rv32"
     echo "  vexii-rv32"
     echo "  vexii-rv64"
+    echo "  nax-rv32"
+    echo "  nax-rv64"
     exit 1
 }
 
@@ -49,6 +51,12 @@ case "$TARGET" in
         ;;
     cva6sp-rv64)
         FLAGS=(CVA6SP=1 RV32=0)
+        ;;
+    nax-rv32)
+        FLAGS=(NAX=1 RV32=1)
+        ;;
+    nax-rv64)
+        FLAGS=(NAX=1 RV32=0)
         ;;
     vexii-rv64)
         FLAGS=(VEXII=1 RV32=0)
@@ -90,7 +98,7 @@ PARAMS='--trace-depth $(TRACE_DEPTH) --threads $(THREADS) --prof-pgo'
 
 # Generate profile
 stdbuf -o0 -e0 make -f "$MAKEFILE" \
-    CVA6=0 CVA6SP=0 VEX=0 \
+    CVA6=0 CVA6SP=0 VEX=0 VEXII=0 NAX=0 \
     "${FLAGS[@]}" \
     run-cvwsoc-linux-fast \
     "WORKDIR=$ROOT/sim/verilator/$TEMP_FOLDER/thread-gen-${TARGET}-${STAMP}" \

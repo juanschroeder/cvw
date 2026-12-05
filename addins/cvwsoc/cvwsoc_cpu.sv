@@ -345,6 +345,81 @@ module cvwsoc_cpu
     assign FlushM = 1'b0;
     assign TrapM = vexiiriscv.dbg_trap;
 
+  end else if (C.cpu == CVWSOC_CPU_NAXRISCV) begin : gen_cpu_naxriscv
+
+    cvwsoc_cpu_naxriscv #(
+        .P(P),
+        .AXI_ID_W(AXI_ID_W),
+        .axi_req_t(cpu_int_req_t),
+        .axi_resp_t(cpu_int_resp_t)
+    ) naxriscv (
+        .clk_i,
+        .rst_ni,
+        .mtime_i(mtime),
+        .mtip_i(mtip),
+        .msip_i(msip),
+        .meip_i(meip_synced_i),
+        .seip_i(seip_synced_i),
+        .external_stall_i(external_stall_synced_i),
+        .axi_req_o(wally_req),
+        .axi_resp_i(wally_resp)
+    );
+
+    // NaxRiscv is AXI-native and has no AHB debug port.
+    assign HSELEXT = 1'b0;
+    assign HADDR = '0;
+    assign HWDATA = '0;
+    assign HWSTRB = '0;
+    assign HWRITE = 1'b0;
+    assign HSIZE = '0;
+    assign HBURST = '0;
+    assign HPROT = '0;
+    assign HTRANS = '0;
+    assign HREADY = 1'b0;
+    assign HRDATAEXT = '0;
+    assign HREADYEXT = 1'b0;
+    assign HRESPEXT = 1'b0;
+    assign hsel_axi = 1'b0;
+    assign hready_axi = 1'b0;
+
+    // Preserve the existing testbench-visible AXI probes.
+    assign m_axi_awid = wally_req.aw.id;
+    assign m_axi_awaddr = wally_req.aw.addr;
+    assign m_axi_awlen = wally_req.aw.len;
+    assign m_axi_awsize = wally_req.aw.size;
+    assign m_axi_awburst = wally_req.aw.burst;
+    assign m_axi_awvalid = wally_req.aw_valid;
+    assign m_axi_awready = wally_resp.aw_ready;
+    assign m_axi_wdata = wally_req.w.data;
+    assign m_axi_wstrb = wally_req.w.strb;
+    assign m_axi_wlast = wally_req.w.last;
+    assign m_axi_wvalid = wally_req.w_valid;
+    assign m_axi_wready = wally_resp.w_ready;
+    assign m_axi_bid = wally_resp.b.id;
+    assign m_axi_bresp = wally_resp.b.resp;
+    assign m_axi_bvalid = wally_resp.b_valid;
+    assign m_axi_bready = wally_req.b_ready;
+    assign m_axi_arid = wally_req.ar.id;
+    assign m_axi_araddr = wally_req.ar.addr;
+    assign m_axi_arlen = wally_req.ar.len;
+    assign m_axi_arsize = wally_req.ar.size;
+    assign m_axi_arburst = wally_req.ar.burst;
+    assign m_axi_arvalid = wally_req.ar_valid;
+    assign m_axi_arready = wally_resp.ar_ready;
+    assign m_axi_rid = wally_resp.r.id;
+    assign m_axi_rdata = wally_resp.r.data;
+    assign m_axi_rresp = wally_resp.r.resp;
+    assign m_axi_rlast = wally_resp.r.last;
+    assign m_axi_rvalid = wally_resp.r_valid;
+    assign m_axi_rready = wally_req.r_ready;
+
+    assign PCM = naxriscv.dbg_pc;
+    assign InstrM = 32'b0; // No raw committed instruction output.
+    assign InstrValidM = naxriscv.dbg_retire;
+    assign StallM = 1'b0;
+    assign FlushM = 1'b0;
+    assign TrapM = 1'b0; // Pending trap is not a trap-retirement pulse.
+
   end else begin : gen_cpu_cva6
 
     // CVA6-only probes.
