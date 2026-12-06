@@ -220,14 +220,14 @@ genesys2vexiisoc: FPGA_GENESYS2SOC
 # NaxRiscv uses the existing Genesys 2 board and DDR flow.
 genesys2naxsoc: export board := genesys2soc
 genesys2naxsoc: export boardconfig := genesys2naxsoc
-genesys2naxsoc: export SYSTEMCLOCK := 90000000
+genesys2naxsoc: export SYSTEMCLOCK := 120000000
 genesys2naxsoc: export SPL_DEVICE_TREE := cvwsoc-spl-genesys2nax
 genesys2naxsoc: export MEM_WIDTH := 64
 genesys2naxsoc: FPGA_GENESYS2SOC
 
 genesys2naxrv32soc: export board := genesys2rv32w64soc
 genesys2naxrv32soc: export boardconfig := genesys2naxrv32soc
-genesys2naxrv32soc: export SYSTEMCLOCK := 110000000
+genesys2naxrv32soc: export SYSTEMCLOCK := 120000000
 genesys2naxrv32soc: export SPL_DEVICE_TREE := cvwsoc-spl-genesys2naxrv32
 genesys2naxrv32soc: export MEM_WIDTH := 64
 genesys2naxrv32soc: FPGA_GENESYS2RV32SOC

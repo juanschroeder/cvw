@@ -34,7 +34,7 @@ module cvwsoc_cpu_naxriscv import cvw::*; #(
   localparam int unsigned MaxReadIds = 4;
   localparam int unsigned MaxWriteIds = 3;
   localparam int unsigned MaxUniqueIds = (MaxReadIds > MaxWriteIds) ? MaxReadIds : MaxWriteIds;
-  localparam int unsigned MaxTxnsPerId = 1;
+  localparam int unsigned MaxTxnsPerId = 2;
   localparam int unsigned RetireLanes = 2;
   localparam int unsigned Sv39AddrWidth = 39;
   localparam int unsigned PcWidth = P.XLEN == 64 ? Sv39AddrWidth + 1 : P.XLEN;
@@ -295,8 +295,22 @@ module cvwsoc_cpu_naxriscv import cvw::*; #(
 
   assign mux_port_req[InstrPort] = nax_req[InstrPort];
   assign nax_resp[InstrPort] = mux_port_resp[InstrPort];
-  assign mux_port_req[CachedPort] = nax_req[CachedPort];
-  assign nax_resp[CachedPort] = mux_port_resp[CachedPort];
+
+  // Order cached responses while retaining their original IDs for the CPU.
+  axi_serializer #(
+    .MaxReadTxns(2),
+    .MaxWriteTxns(2),
+    .AxiIdWidth(NativeIdWidth),
+    .axi_req_t(nax_axi_req_t),
+    .axi_resp_t(nax_axi_resp_t)
+  ) cached_axi_serializer (
+    .clk_i,
+    .rst_ni,
+    .slv_req_i(nax_req[CachedPort]),
+    .slv_resp_o(nax_resp[CachedPort]),
+    .mst_req_o(mux_port_req[CachedPort]),
+    .mst_resp_i(mux_port_resp[CachedPort])
+  );
 
   // Register all five uncached AXI channels before the mux.
   axi_cut #(
@@ -345,8 +359,9 @@ module cvwsoc_cpu_naxriscv import cvw::*; #(
     .mst_resp_i(mux_resp)
   );
 
-  // Four read IDs and three write IDs can be active, with one transaction per
-  // ID. axi_id_remap maps the four-bit mux IDs into the narrower SoC ID space.
+  // Four reads and three writes can be active. Cached transactions now share
+  // one ID after serialization, so the remapper allows two per ID.
+  // axi_id_remap maps the four-bit mux IDs into the narrower SoC ID space.
   // It tracks reads and writes separately and restores each source ID on
   // responses.
   // FIXME: we should increase ID width used in cvwsoc cpus
