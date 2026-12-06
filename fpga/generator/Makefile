@@ -118,7 +118,7 @@ nexysa7vexiisoc: FPGA_NEXYSA7SOC
 # NAXRISCV
 nexysa7naxsoc: export board := nexysa7soc
 nexysa7naxsoc: export boardconfig := nexysa7naxsoc
-nexysa7naxsoc: export SYSTEMCLOCK := 90000000
+nexysa7naxsoc: export SYSTEMCLOCK := 100000000
 nexysa7naxsoc: export SPL_DEVICE_TREE := cvwsoc-spl-nexysa7nax
 nexysa7naxsoc: export MEM_WIDTH := 64
 nexysa7naxsoc: export litedramconfig := nexysa7soc
@@ -126,7 +126,7 @@ nexysa7naxsoc: FPGA_NEXYSA7SOC
 
 nexysa7naxrv32soc: export board := nexysa7rv32w64soc
 nexysa7naxrv32soc: export boardconfig := nexysa7naxrv32soc
-nexysa7naxrv32soc: export SYSTEMCLOCK := 80000000
+nexysa7naxrv32soc: export SYSTEMCLOCK := 90000000
 nexysa7naxrv32soc: export SPL_DEVICE_TREE := cvwsoc-spl-nexysa7naxrv32
 nexysa7naxrv32soc: export MEM_WIDTH := 64
 nexysa7naxrv32soc: export litedramconfig := nexysa7soc

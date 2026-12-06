@@ -52,6 +52,8 @@ module cvwsoc_cpu_naxriscv import cvw::*; #(
   `AXI_TYPEDEF_ALL(mux_axi, addr_t, mux_id_t, data_t, strb_t, user_t)
   nax_axi_req_t [NumPorts-1:0] nax_req;
   nax_axi_resp_t [NumPorts-1:0] nax_resp;
+  nax_axi_req_t [NumPorts-1:0] mux_port_req;
+  nax_axi_resp_t [NumPorts-1:0] mux_port_resp;
   mux_axi_req_t mux_req;
   mux_axi_resp_t mux_resp;
   logic [RetireLanes-1:0] dbg_retire_mask;
@@ -291,6 +293,30 @@ module cvwsoc_cpu_naxriscv import cvw::*; #(
   assign nax_req[UncachedPort].ar.region = '0;
   assign nax_req[UncachedPort].ar.user = '0;
 
+  assign mux_port_req[InstrPort] = nax_req[InstrPort];
+  assign nax_resp[InstrPort] = mux_port_resp[InstrPort];
+  assign mux_port_req[CachedPort] = nax_req[CachedPort];
+  assign nax_resp[CachedPort] = mux_port_resp[CachedPort];
+
+  // Register all five uncached AXI channels before the mux.
+  axi_cut #(
+    .Bypass(1'b0),
+    .aw_chan_t(nax_axi_aw_chan_t),
+    .w_chan_t(nax_axi_w_chan_t),
+    .b_chan_t(nax_axi_b_chan_t),
+    .ar_chan_t(nax_axi_ar_chan_t),
+    .r_chan_t(nax_axi_r_chan_t),
+    .axi_req_t(nax_axi_req_t),
+    .axi_resp_t(nax_axi_resp_t)
+  ) uncached_axi_cut (
+    .clk_i,
+    .rst_ni,
+    .slv_req_i(nax_req[UncachedPort]),
+    .slv_resp_o(nax_resp[UncachedPort]),
+    .mst_req_o(mux_port_req[UncachedPort]),
+    .mst_resp_i(mux_port_resp[UncachedPort])
+  );
+
   // The mux can queue three writes: two D writebacks and one U write.
   axi_mux #(
     .SlvAxiIDWidth(NativeIdWidth),
@@ -313,8 +339,8 @@ module cvwsoc_cpu_naxriscv import cvw::*; #(
     .clk_i,
     .rst_ni,
     .test_i(1'b0),
-    .slv_reqs_i(nax_req),
-    .slv_resps_o(nax_resp),
+    .slv_reqs_i(mux_port_req),
+    .slv_resps_o(mux_port_resp),
     .mst_req_o(mux_req),
     .mst_resp_i(mux_resp)
   );
