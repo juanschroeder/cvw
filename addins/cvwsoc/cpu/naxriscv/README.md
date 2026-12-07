@@ -2,7 +2,7 @@
 
 Single-core RV32GC/Sv32 and RV64GC/Sv39 with M/S/U privilege, 32-bit physical
 addresses and three 64-bit AXI4 interfaces. Both configurations have been tested
-on Genesys 2 hardware. RTL is generated locally and remains ignored by Git.
+on Genesys 2 hardware. Generation output remains ignored by Git. The manually installed CPU RTL files in this directory are tracked.
 
 ## Configuration
 
@@ -55,13 +55,13 @@ addins/cvwsoc/cpu/naxriscv/generate.sh --xlen 64
 addins/cvwsoc/cpu/naxriscv/generate.sh --xlen 32
 ```
 
-Both variants write to `generated/`: `NaxRiscv64.v` and `NaxRiscv32.v`.
+Both variants write to the ignored `generated/` directory. After reviewing the output, manually copy `NaxRiscv64.v` and `NaxRiscv32.v` into this `naxriscv/` directory when updating the tracked RTL.
 CPU-internal modules use distinct `NaxCVW_` and `NaxCVW32_` prefixes. Both
 variants use the shared `cvwsoc_ram_1w_1rasync.sv` and
 `cvwsoc_ram_1w_1rsync.sv` modules in `addins/cvwsoc/`. These RAMs originate
 from LiteX pythondata-cpu-naxriscv revision
 `975694c59b37b8257a069d94d6e72be0ea7764af`; generation no longer fetches
-that package. Do not commit generated RTL.
+that package. Commit the reviewed RTL copies in this directory, not the `generated/` output.
 
 The default checkout/cache/log root is
 `${XDG_CACHE_HOME:-$HOME/.cache}/cvwsoc-naxriscv/<revision>`, outside FPGA sources.

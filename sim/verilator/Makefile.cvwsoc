@@ -724,7 +724,7 @@ SOURCES := \
 	$(if $(CVWSOC_VEXIIRISCV),$(WALLY)/addins/cvwsoc/cpu/$(if $(filter 64,$(CVWSOC_XLEN)),VexiiRiscv64,VexiiRiscv).v,) \
 	$(WALLY)/addins/cvwsoc/cpu/cvwsoc_cpu_vexiiriscv.sv \
 	$(WALLY)/addins/cvwsoc/cpu/cvwsoc_cpu_naxriscv.sv \
-	$(if $(CVWSOC_NAXRISCV),$(WALLY)/addins/cvwsoc/cpu/naxriscv/generated/$(if $(filter 32,$(CVWSOC_XLEN)),NaxRiscv32,NaxRiscv64).v,)
+	$(if $(CVWSOC_NAXRISCV),$(WALLY)/addins/cvwsoc/cpu/naxriscv/$(if $(filter 32,$(CVWSOC_XLEN)),NaxRiscv32,NaxRiscv64).v,)
 
 DEPENDENCIES := \
 	$(lastword $(MAKEFILE_LIST)) \
