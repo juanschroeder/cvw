@@ -240,7 +240,12 @@ module uartPC16550D #(parameter UART_PRESCALE) (
 
   assign baudpulseComb = (baudcount == {DLM, DLL, {(UART_PRESCALE){1'b0}}});
 
+`ifdef VERILATOR
+  // PTY output is taken at register writes. Speed up TX, preserving loopback mode timing.
+  assign txbaudpulse = loop ? baudpulse : 1'b1;
+`else
   assign txbaudpulse = baudpulse;
+`endif
   assign BAUDOUTb = ~baudpulse;
   assign rxbaudpulse = ~RCLK; // usually BAUDOUTb tied to RCLK externally
 
