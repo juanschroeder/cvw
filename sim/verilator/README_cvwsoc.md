@@ -22,7 +22,6 @@ Remarks:
 
 # Known issues and limitations:
 - Using THREADS > 1 makes simulation SLOWER.
-- The serial interface needs always an extra character to be entered for the previous one to be sent. To be fixed soon.
 - The runcmd-* targets, which should run a command on the shell as soon as the prompt is reached, are not fully working yet
 
 
@@ -31,9 +30,55 @@ Remarks:
 
 ### Device trees
 
-Simulation uses the selected Yocto deploy directory’s `dts/` sources. `CVWSOC_DTS_CPU` defaults to `wally`, `wallyrv32`, `cva6`, `cva6rv32`, or `vexrv32` from the selected core. `CVWSOC_DTS_NAME` defaults to `cvwsoc-${CVWSOC_DTS_CPU}-virt`; U-Boot uses `uboot-${CVWSOC_DTS_NAME}.dtb`. Override `CVWSOC_DTS_SRC` or `CVWSOC_UBOOT_DTB` for explicit inputs.
+Simulation uses the selected Yocto deploy directory’s `dts/` sources. `CVWSOC_DTS_CPU` defaults to `wally`, `wallyrv32`, `cva6`, `cva6rv32`, or `vexrv32` from the selected core. `CVWSOC_DTS_NAME` defaults to `cvwsoc-${CVWSOC_DTS_CPU}-virt`. Override `CVWSOC_DTS_SRC` for an explicit input.
 
 `linux/genCvwsocDts.py` writes a local wrapper with boot arguments and initrd, JFFS2, or SDHCI settings. The deployed sources remain untouched; Python 3 and dtc are required. Generated wrappers refer to the deployed source by absolute path. Keep the deploy directory available when recompiling them. `EXTERNAL_DTB` retains its existing final-replacement behavior.
+
+The generated simulation DTB is shared by OpenSBI, generic U-Boot proper, and
+Linux. U-Boot must be configured to use the firmware DTB (`CONFIG_OF_BOARD`);
+its RISC-V board hook takes the pointer passed by OpenSBI in `a1`. The scripts
+no longer require or load a separate deploy-folder `uboot-*.dtb` at
+`0x80350000`. QEMU's `-dtb` supplies the firmware tree, and the same generated
+file is also placed at `KERNEL_DTB_ADDR` for explicit kernel boot commands.
+U-Boot may relocate its control tree and pass that copy to Linux through
+`fdtcontroladdr`; those are copies of the same description, not separate
+U-Boot and kernel DTB artifacts. Regenerate preload images after changing the
+generated DTB or U-Boot binary.
+
+
+### UART console
+
+TX is automatically accelerated when the UART is compiled by Verilator. No
+extra command-line option, firmware baud change, or device-tree baud setting
+is needed. The wrapper prints the RX baud and the `picocom` command at startup;
+use that command, normally `picocom -q -b 115200 /dev/pts/...`.
+
+In Verilator, the transmitter advances its 16x bit counter on every bus clock
+instead of waiting for the programmed baud divider. At a 100 MHz bus clock,
+TX wire timing is therefore 6.25 Mbaud. FIFO, status, and interrupt logic remain
+in use, but TX-ready and empty conditions occur sooner. Internal UART loopback
+retains the programmed baud timing. FPGA and non-Verilator builds retain normal
+TX timing.
+
+The PTY output path captures UART transmit-register writes; it does not decode
+`UARTSout`, so the accelerated TX waveform needs no matching terminal baud.
+RX remains a timed 8N1 serial waveform at 115200 baud by default. The existing
+`+UART_BAUD` and `+UART_BIT_PS` overrides remain available for other firmware,
+but are not needed to enable TX acceleration.
+
+Keep the device tree's UART clock accurate. With `UART_PRESCALE=0`, the UART
+reference is the bus clock: `1e9 / BUS_CLK_PERIOD_NS` Hz. The default 10 ns
+period gives 100 MHz. The inherited `clocks = <&busclk>` in `cvwsoc.dtsi` is
+appropriate; remove virtual-target overrides that delete `clocks` and replace
+it with an unrelated UART `clock-frequency`. A shared QEMU DTB also requires
+QEMU's UART model to match that clock. OpenSBI's current UART parser does not
+resolve `clocks`; without a UART-local `clock-frequency`, it preserves the
+existing divisor. U-Boot can resolve the clock reference.
+
+For U-Boot configured to use the firmware DTB, changing the deployed DTS and
+regenerating the preload images updates its clock description too; no embedded
+U-Boot DTB rebuild is needed. TX acceleration itself requires only rebuilding
+the Verilator model; existing correct firmware and preload images can be reused.
 
 ## Boot ROM firmware
 

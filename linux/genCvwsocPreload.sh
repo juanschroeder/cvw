@@ -36,7 +36,6 @@ KERNEL_SRC="${KERNEL_SRC:-}"
 INITRD_SRC="${INITRD_SRC:-}"
 UBOOT_BIN="${UBOOT_BIN:-$CVWSOC_DEPLOY_DIR/u-boot.bin}"
 CVWSOC_DTS_NAME="${CVWSOC_DTS_NAME:-cvwsoc-wally-virt}"
-UBOOT_DTB="${UBOOT_DTB:-$CVWSOC_DEPLOY_DIR/uboot-${CVWSOC_DTS_NAME}.dtb}"
 DTS_SRC="${DTS_SRC:-$CVWSOC_DEPLOY_DIR/dts/${CVWSOC_DTS_NAME}.dts}"
 
 if [[ "${CVWSOC_XLEN}" == "32" ]]; then
@@ -48,7 +47,6 @@ BOOTARGS="${BOOTARGS:-earlycon=uart8250,mmio,0x10000000 console=ttyS0,115200 ign
 INITRD_ADDR="${INITRD_ADDR:-0x84200000}"
 OPENSBI_DTB_ADDR="${OPENSBI_DTB_ADDR:-0x87000000}"
 KERNEL_DTB_ADDR="${KERNEL_DTB_ADDR:-0x87000000}"
-UBOOT_DTB_ADDR="${UBOOT_DTB_ADDR:-0x80350000}"
 UBOOT_ADDR="${UBOOT_ADDR:-0x80200000}"
 UBOOT_STUB_BIN="${UBOOT_STUB_BIN:-$CVWSOC_PRELOAD_DIR/uboot-replacement-stub-rv${CVWSOC_XLEN}.bin}"
 MODE_TAG="linux"
@@ -163,7 +161,6 @@ if [[ "$MODE_TAG" == "linux" ]]; then
   require_file "$UBOOT_STUB_BIN" "u-boot replacement stub"
 else
   require_file "$UBOOT_BIN" "u-boot image"
-  require_file "$UBOOT_DTB" "u-boot DTB"
 fi
 
 KERNEL_SRC_REAL="$(readlink -f "$KERNEL_SRC")"
@@ -284,7 +281,6 @@ else
     -dtb "$GENERATED_DTB" \
     -cpu "$CPU_ARGS" \
     -device loader,file="${UBOOT_BIN}",addr="${UBOOT_ADDR}",force-raw=on \
-    -device loader,file="${UBOOT_DTB}",addr="${UBOOT_DTB_ADDR}" \
     -device loader,file="${QEMU_KERNEL}",addr="${KERNEL_ADDR}" \
     -device loader,file="${GENERATED_DTB}",addr="${KERNEL_DTB_ADDR}" \
     "${INITRD_LOADER_ARGS[@]}" \
@@ -367,4 +363,4 @@ echo "  xlen     : $CVWSOC_XLEN"
 echo "  word     : $PRELOAD_WORD_BYTES bytes"
 echo "  bootargs : $BOOTARGS"
 echo "  rootfs   : $ROOTFS_MODE"
-echo "  addrs    : opensbi_dtb=${OPENSBI_DTB_ADDR} uboot=${UBOOT_ADDR} uboot_dtb=${UBOOT_DTB_ADDR} kernel=${KERNEL_ADDR} kernel_dtb=${KERNEL_DTB_ADDR} initrd=${INITRD_ADDR} rootfs=${ROOTFS_ADDR}"
+echo "  addrs    : opensbi_dtb=${OPENSBI_DTB_ADDR} uboot=${UBOOT_ADDR} kernel=${KERNEL_ADDR} kernel_dtb=${KERNEL_DTB_ADDR} initrd=${INITRD_ADDR} rootfs=${ROOTFS_ADDR}"

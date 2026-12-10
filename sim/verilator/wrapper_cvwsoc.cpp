@@ -44,15 +44,6 @@ using Vtestbench_cvwsoc = Vtestbench_cvwsoc_full;
 #define DUT_UART_TX UARTSout
 #define DUT_UART_CHAR_VALID uart_char_valid
 #define DUT_UART_CHAR_DATA uart_char_data
-#define DUT_UART_FCR __PVT__ahb_island__DOT__system__DOT__apb__DOT__uartgen__DOT__uart__DOT__uartPC__DOT__FCR
-#define DUT_UART_RX_FIFO_HEAD __PVT__ahb_island__DOT__system__DOT__apb__DOT__uartgen__DOT__uart__DOT__uartPC__DOT__rxfifohead
-#define DUT_UART_RX_FIFO_ENTRIES __PVT__ahb_island__DOT__system__DOT__apb__DOT__uartgen__DOT__uart__DOT__uartPC__DOT__rxfifoentries
-#define DUT_UART_RX_DATA_READY __PVT__ahb_island__DOT__system__DOT__apb__DOT__uartgen__DOT__uart__DOT__uartPC__DOT__rxdataready
-#define DUT_UART_RX_BUFFER __PVT__ahb_island__DOT__system__DOT__apb__DOT__uartgen__DOT__uart__DOT__uartPC__DOT__RXBR
-#define DUT_UART_LSR __PVT__ahb_island__DOT__system__DOT__apb__DOT__uartgen__DOT__uart__DOT__uartPC__DOT__LSR
-#define DUT_UART_RX_STATE __PVT__ahb_island__DOT__system__DOT__apb__DOT__uartgen__DOT__uart__DOT__uartPC__DOT__rxstate
-#define DUT_UART_RX_SHIFTREG __PVT__ahb_island__DOT__system__DOT__apb__DOT__uartgen__DOT__uart__DOT__uartPC__DOT__rxshiftreg
-#define DUT_UART_SIN_SYNC __PVT__ahb_island__DOT__system__DOT__apb__DOT__uartgen__DOT__uart__DOT__uartPC__DOT__SINsync
 #endif
 
 #ifndef DUT_UART_MODEL
@@ -73,42 +64,6 @@ using Vtestbench_cvwsoc = Vtestbench_cvwsoc_full;
 
 #ifndef DUT_UART_CHAR_DATA
 #define DUT_UART_CHAR_DATA testbench_cvwsoc__DOT__uart_char_data
-#endif
-
-#ifndef DUT_UART_FCR
-#define DUT_UART_FCR testbench_cvwsoc__DOT__system__DOT__apb__DOT__uartgen__DOT__uart__DOT__uartPC__DOT__FCR
-#endif
-
-#ifndef DUT_UART_RX_FIFO_HEAD
-#define DUT_UART_RX_FIFO_HEAD testbench_cvwsoc__DOT__system__DOT__apb__DOT__uartgen__DOT__uart__DOT__uartPC__DOT__rxfifohead
-#endif
-
-#ifndef DUT_UART_RX_FIFO_ENTRIES
-#define DUT_UART_RX_FIFO_ENTRIES testbench_cvwsoc__DOT__system__DOT__apb__DOT__uartgen__DOT__uart__DOT__uartPC__DOT__rxfifoentries
-#endif
-
-#ifndef DUT_UART_RX_DATA_READY
-#define DUT_UART_RX_DATA_READY testbench_cvwsoc__DOT__system__DOT__apb__DOT__uartgen__DOT__uart__DOT__uartPC__DOT__rxdataready
-#endif
-
-#ifndef DUT_UART_RX_BUFFER
-#define DUT_UART_RX_BUFFER testbench_cvwsoc__DOT__system__DOT__apb__DOT__uartgen__DOT__uart__DOT__uartPC__DOT__RXBR
-#endif
-
-#ifndef DUT_UART_LSR
-#define DUT_UART_LSR testbench_cvwsoc__DOT__system__DOT__apb__DOT__uartgen__DOT__uart__DOT__uartPC__DOT__LSR
-#endif
-
-#ifndef DUT_UART_RX_STATE
-#define DUT_UART_RX_STATE testbench_cvwsoc__DOT__system__DOT__apb__DOT__uartgen__DOT__uart__DOT__uartPC__DOT__rxstate
-#endif
-
-#ifndef DUT_UART_RX_SHIFTREG
-#define DUT_UART_RX_SHIFTREG testbench_cvwsoc__DOT__system__DOT__apb__DOT__uartgen__DOT__uart__DOT__uartPC__DOT__rxshiftreg
-#endif
-
-#ifndef DUT_UART_SIN_SYNC
-#define DUT_UART_SIN_SYNC testbench_cvwsoc__DOT__system__DOT__apb__DOT__uartgen__DOT__uart__DOT__uartPC__DOT__SINsync
 #endif
 
 extern "C" const char* getenvval(const char* pszName) {
@@ -142,9 +97,6 @@ extern "C" const char* wallclock_datetime() {
 }
 
 namespace {
-
-constexpr std::uint8_t kUartIdle = 0;
-constexpr std::uint8_t kUartDone = 2;
 
 std::atomic<bool> g_trace_toggle_req{false};
 std::atomic<bool> g_trace_status_req{false};
@@ -220,6 +172,10 @@ class UartPtyBridge {
 
     bool init(unsigned baud, std::uint64_t bit_ps, unsigned idle_sleep_us,
               bool debug_rx, bool tx_to_pty) {
+        if (bit_ps == 0) {
+            std::fprintf(stderr, "[uart] UART bit period must be positive\n");
+            return false;
+        }
         baud_ = baud;
         bit_ps_ = bit_ps;
         idle_sleep_us_ = idle_sleep_us;
@@ -250,6 +206,7 @@ class UartPtyBridge {
         std::printf("[uart] PTY ready: %s\n", slave_name_);
         std::printf("[uart] host terminal example: picocom -q -b %u %s\n", baud_, slave_name_);
         std::printf("[uart] PTY TX mirror: %s\n", tx_to_pty_ ? "on" : "off");
+        std::printf("[uart] TX timing: accelerated in Verilator; RX baud: %u\n", baud_);
         std::fflush(stdout);
         return true;
     }
@@ -274,18 +231,38 @@ class UartPtyBridge {
 
     template <typename Top>
     void drive_inputs(Top* top, std::uint64_t now_ps) {
-        (void)now_ps;
         if (!enabled_) {
             return;
         }
 
         poll_host();
-        DUT_UART_MODEL(top)->DUT_UART_RX = 1;
-
-        if (!rx_fifo_.empty() && can_accept_byte(top)) {
-            inject_rx_byte(top, rx_fifo_.front());
-            rx_fifo_.pop_front();
+        // 8N1: one start bit, eight data bits (LSB first), one stop bit.
+        if (rx_active_ && now_ps >= rx_next_time_) {
+            rx_frame_ >>= 1;
+            if (--rx_bit_periods_left_ == 0) {
+                rx_active_ = false;
+                rx_next_time_ = kNoTime;
+                rx_line_ = 1;
+            } else {
+                rx_line_ = rx_frame_ & 1U;
+                rx_next_time_ += bit_ps_;
+            }
         }
+        if (!rx_active_ && !rx_fifo_.empty()) {
+            const std::uint8_t byte = rx_fifo_.front();
+            rx_fifo_.pop_front();
+            rx_frame_ = kStopBit | (byte << kStartBits);
+            rx_bit_periods_left_ = kFrameBits;
+            rx_line_ = 0;
+            rx_active_ = true;
+            rx_next_time_ = now_ps + bit_ps_;
+            if (debug_rx_) {
+                std::printf("[uart-rx] serial byte 0x%02x at time=%llu ps\n",
+                            byte, static_cast<unsigned long long>(now_ps));
+                std::fflush(stdout);
+            }
+        }
+        DUT_UART_MODEL(top)->DUT_UART_RX = rx_line_;
     }
 
     template <typename Top>
@@ -304,39 +281,12 @@ class UartPtyBridge {
     }
 
   private:
-    template <typename Top>
-    bool can_accept_byte(Top* top) const {
-        const bool fifo_enabled = (DUT_UART_MODEL(top)->DUT_UART_FCR & 0x01U) != 0;
-        if (DUT_UART_MODEL(top)->DUT_UART_RX_STATE != kUartIdle) {
-            return false;
-        }
-        if (fifo_enabled) {
-            return DUT_UART_MODEL(top)->DUT_UART_RX_FIFO_ENTRIES < 15;
-        }
-        return DUT_UART_MODEL(top)->DUT_UART_RX_DATA_READY == 0;
-    }
-
-    template <typename Top>
-    void inject_rx_byte(Top* top, std::uint8_t byte) {
-        auto* root = DUT_UART_MODEL(top);
-        std::uint16_t shiftreg = 0x0001U;  // valid stop bit, no framing/parity error
-        for (unsigned bit = 0; bit < 8; ++bit) {
-            if ((byte >> bit) & 0x1U) {
-                shiftreg |= static_cast<std::uint16_t>(1U << (8U - bit));
-            }
-        }
-        root->DUT_UART_RX_SHIFTREG = shiftreg;
-        root->DUT_UART_SIN_SYNC = 1;
-        root->DUT_UART_RX_STATE = kUartDone;
-
-        if (debug_rx_) {
-            std::printf("[uart-rx] injected byte 0x%02x '%c' via rxstate=done shiftreg=0x%03x\n",
-                        byte,
-                        (byte >= 32 && byte <= 126) ? static_cast<int>(byte) : '.',
-                        shiftreg & 0x7ffU);
-            std::fflush(stdout);
-        }
-    }
+    // Fixed 8N1 framing: start, eight data bits, no parity, stop.
+    static constexpr unsigned kStartBits = 1;
+    static constexpr unsigned kDataBits = 8;
+    static constexpr unsigned kStopBits = 1;
+    static constexpr unsigned kFrameBits = kStartBits + kDataBits + kStopBits;
+    static constexpr std::uint16_t kStopBit = 1U << (kStartBits + kDataBits);
 
     void poll_host() {
         if (!enabled_) {
@@ -380,6 +330,8 @@ class UartPtyBridge {
 
     std::deque<std::uint8_t> rx_fifo_;
     int rx_line_ = 1;
+    std::uint16_t rx_frame_ = 0;
+    unsigned rx_bit_periods_left_ = 0;  // Includes the bit period currently being driven.
     bool rx_active_ = false;
     std::uint64_t rx_next_time_ = kNoTime;
     bool tx_prev_valid_ = false;
@@ -515,6 +467,10 @@ int main(int argc, char** argv, char**) {
         std::uint64_t next_time = UartPtyBridge::kNoTime;
         if (topp->eventsPending()) {
             next_time = topp->nextTimeSlot();
+        }
+
+        if (uart.enabled() && uart.next_event_time() < next_time) {
+            next_time = uart.next_event_time();
         }
 
         if (next_time == UartPtyBridge::kNoTime) {
