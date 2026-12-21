@@ -38,7 +38,8 @@ module cvwsoc_llc #(
                                          AxiIdWidth : axi_llc_pkg::UseIdBits;
   typedef logic [CacheIdWidth:0] llc_id_t;
   typedef logic [CacheIdWidth-1:0] slv_id_t;
-  typedef logic user_t;
+  localparam int unsigned UserWidth = $bits(slv_req_i.aw.user);
+  typedef logic [UserWidth-1:0] user_t;
   typedef logic [Ways-1:0] way_t;
   `AXI_TYPEDEF_ALL(slv, addr_t, slv_id_t, data_t, strb_t, user_t)
   `AXI_TYPEDEF_ALL(llc, addr_t, llc_id_t, data_t, strb_t, user_t)
@@ -85,7 +86,7 @@ module cvwsoc_llc #(
   axi_llc_top #(
     .SetAssociativity(Ways), .NumLines(Lines), .NumBlocks(Blocks),
     .AxiIdWidth(CacheIdWidth), .AxiAddrWidth(32), .AxiDataWidth(P.AHBW),
-    .AxiUserWidth(1), .RegWidth(64),
+    .AxiUserWidth(UserWidth), .RegWidth(64),
     // Bypass for uncached region disabled for now (not needed in principle).
     //.BypassStartAddr(addr_t'(BypassStart)), .BypassEndAddr(addr_t'(BypassEnd)),
     .conf_regs_d_t(llc_cfg_regs_d_t), .conf_regs_q_t(llc_cfg_regs_q_t),

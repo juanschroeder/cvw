@@ -3,10 +3,12 @@
 `include "axi/typedef.svh"
 module cvwsoc_cpu_naxriscv import cvw::*; #(
   parameter cvw_t P,
+  parameter type debug_t = logic,
   parameter int unsigned AXI_ID_W = 2,
   parameter type axi_req_t = logic,
   parameter type axi_resp_t = logic
 ) (
+  output debug_t debug_o,
   input logic clk_i,
   input logic rst_ni,
   input logic [63:0] mtime_i,
@@ -383,4 +385,100 @@ module cvwsoc_cpu_naxriscv import cvw::*; #(
     .mst_resp_i(axi_resp_i)
   );
   // External stall does not gate the CPU clock or AXI channels.
+  // CPU-specific probes stay with the implementation whose hierarchy they inspect.
+
+
+  // NaxRiscv is AXI-native and has no AHB debug port.
+  assign debug_o.HSELEXT = 1'b0;
+  assign debug_o.HADDR = '0;
+  assign debug_o.HWDATA = '0;
+  assign debug_o.HWSTRB = '0;
+  assign debug_o.HWRITE = 1'b0;
+  assign debug_o.HSIZE = '0;
+  assign debug_o.HBURST = '0;
+  assign debug_o.HPROT = '0;
+  assign debug_o.HTRANS = '0;
+  assign debug_o.HREADY = 1'b0;
+  assign debug_o.HRDATAEXT = '0;
+  assign debug_o.HREADYEXT = 1'b0;
+  assign debug_o.HRESPEXT = 1'b0;
+  assign debug_o.hsel_axi = 1'b0;
+  assign debug_o.hready_axi = 1'b0;
+
+  // Preserve the existing testbench-visible AXI probes.
+  assign debug_o.m_axi_awid = axi_req_o.aw.id;
+  assign debug_o.m_axi_awaddr = axi_req_o.aw.addr;
+  assign debug_o.m_axi_awlen = axi_req_o.aw.len;
+  assign debug_o.m_axi_awsize = axi_req_o.aw.size;
+  assign debug_o.m_axi_awburst = axi_req_o.aw.burst;
+  assign debug_o.m_axi_awvalid = axi_req_o.aw_valid;
+  assign debug_o.m_axi_awready = axi_resp_i.aw_ready;
+  assign debug_o.m_axi_wdata = axi_req_o.w.data;
+  assign debug_o.m_axi_wstrb = axi_req_o.w.strb;
+  assign debug_o.m_axi_wlast = axi_req_o.w.last;
+  assign debug_o.m_axi_wvalid = axi_req_o.w_valid;
+  assign debug_o.m_axi_wready = axi_resp_i.w_ready;
+  assign debug_o.m_axi_bid = axi_resp_i.b.id;
+  assign debug_o.m_axi_bresp = axi_resp_i.b.resp;
+  assign debug_o.m_axi_bvalid = axi_resp_i.b_valid;
+  assign debug_o.m_axi_bready = axi_req_o.b_ready;
+  assign debug_o.m_axi_arid = axi_req_o.ar.id;
+  assign debug_o.m_axi_araddr = axi_req_o.ar.addr;
+  assign debug_o.m_axi_arlen = axi_req_o.ar.len;
+  assign debug_o.m_axi_arsize = axi_req_o.ar.size;
+  assign debug_o.m_axi_arburst = axi_req_o.ar.burst;
+  assign debug_o.m_axi_arvalid = axi_req_o.ar_valid;
+  assign debug_o.m_axi_arready = axi_resp_i.ar_ready;
+  assign debug_o.m_axi_rid = axi_resp_i.r.id;
+  assign debug_o.m_axi_rdata = axi_resp_i.r.data;
+  assign debug_o.m_axi_rresp = axi_resp_i.r.resp;
+  assign debug_o.m_axi_rlast = axi_resp_i.r.last;
+  assign debug_o.m_axi_rvalid = axi_resp_i.r_valid;
+  assign debug_o.m_axi_rready = axi_req_o.r_ready;
+
+  assign debug_o.PCM = dbg_pc;
+  assign debug_o.InstrM = 32'b0; // No raw committed instruction output.
+  assign debug_o.InstrValidM = dbg_retire;
+  assign debug_o.StallM = 1'b0;
+  assign debug_o.FlushM = 1'b0;
+  assign debug_o.TrapM = 1'b0; // Pending trap is not a trap-retirement pulse.
+
+  assign debug_o.dbg_pcf = '0;
+  assign debug_o.dbg_pcd = '0;
+  assign debug_o.dbg_icache_instr_f = '0;
+  assign debug_o.dbg_instr_raw_f = '0;
+  assign debug_o.dbg_postspill_instr_raw_f = '0;
+  assign debug_o.dbg_instr_raw_d = '0;
+  assign debug_o.dbg_instr_d = '0;
+  assign debug_o.dbg_icache_miss_f = '0;
+  assign debug_o.dbg_icache_stall_f = '0;
+  assign debug_o.dbg_cacheable_f = '0;
+  assign debug_o.dbg_load_misaligned_fault_m = '0;
+  assign debug_o.dbg_load_access_fault_m = '0;
+  assign debug_o.dbg_load_page_fault_m = '0;
+  assign debug_o.dbg_store_amo_misaligned_fault_m = '0;
+  assign debug_o.dbg_store_amo_access_fault_m = '0;
+  assign debug_o.dbg_store_amo_page_fault_m = '0;
+  assign debug_o.dbg_instr_misaligned_fault_m = '0;
+  assign debug_o.dbg_instr_access_fault_m = '0;
+  assign debug_o.dbg_instr_page_fault_m = '0;
+  assign debug_o.dbg_trap_cause_m = '0;
+  assign debug_o.dbg_trap_exception_m = '0;
+  assign debug_o.dbg_trap_interrupt_m = '0;
+  assign debug_o.dbg_trap_epc_m = '0;
+  assign debug_o.dbg_trap_vector_m = '0;
+  assign debug_o.dbg_trap_tval_src_m = '0;
+  assign debug_o.dbg_gpr_ra = '0;
+  assign debug_o.dbg_gpr_sp = '0;
+  assign debug_o.dbg_gpr_s1 = '0;
+  assign debug_o.dbg_gpr_a0 = '0;
+  assign debug_o.dbg_gpr_a1 = '0;
+  assign debug_o.dbg_gpr_a2 = '0;
+  assign debug_o.dbg_gpr_s2 = '0;
+  assign debug_o.dbg_gpr_s3 = '0;
+  assign debug_o.dbg_gpr_s4 = '0;
+  assign debug_o.dbg_gpr_result_w = '0;
+  assign debug_o.dbg_gpr_regwrite_w = '0;
+  assign debug_o.dbg_gpr_rd_w = '0;
+
 endmodule

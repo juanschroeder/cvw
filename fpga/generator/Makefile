@@ -51,7 +51,8 @@ $(NEXYSA7_SOC_TARGETS): export BUSCLOCK := 60000000
 $(NEXYSA7_SOC_TARGETS): export SPL_BOARD_FRAGMENTS := cvwsoc_spl_nexysa7.config
 
 GENESYS2_SOC_TARGETS := genesys2soc genesys2cva6soc genesys2cva6spsoc genesys2cva6sprv32w64soc genesys2cva6rv32w64soc \
-	genesys2socxlnx genesys2rv32soc genesys2rv32minsoc genesys2rv32w64soc genesys2vexsoc genesys2vexiirv32soc genesys2vexiisoc genesys2naxsoc genesys2naxrv32soc
+	genesys2socxlnx genesys2rv32soc genesys2rv32minsoc genesys2rv32w64soc genesys2vexsoc genesys2vexiirv32soc genesys2vexiisoc genesys2naxsoc genesys2naxrv32soc \
+	genesys2cva6dcsoc genesys2cva6spdcsoc genesys2cva6dcrv32w64soc genesys2cva6spdcrv32w64soc genesys2cva6spqcrv32w64soc
 $(GENESYS2_SOC_TARGETS): export XILINX_PART := xc7k325tffg900-2
 $(GENESYS2_SOC_TARGETS): export XILINX_BOARD := digilentinc.com:genesys2:part0:1.1
 $(GENESYS2_SOC_TARGETS): export MAXSDCCLOCK := 5000000
@@ -165,6 +166,7 @@ genesys2rv32w64soc: export SYSTEMCLOCK := 55000000
 genesys2rv32w64soc: export MEM_WIDTH  :=  64
 genesys2rv32w64soc: FPGA_GENESYS2RV32SOC
 
+
 # CVA6: use genesys2 setup but genesys2cva6 boardconfig
 genesys2cva6soc: export board := genesys2soc
 genesys2cva6soc: export boardconfig := genesys2cva6soc
@@ -232,6 +234,63 @@ genesys2naxrv32soc: export SPL_DEVICE_TREE := cvwsoc-spl-genesys2naxrv32
 genesys2naxrv32soc: export MEM_WIDTH := 64
 genesys2naxrv32soc: FPGA_GENESYS2RV32SOC
 
+# Multicore CVA6 uses the existing Genesys 2 W64 build flows.
+
+# genesys2cva6dcsoc: export PHYSOPT := 1
+genesys2cva6dcsoc: CVA6_SOURCE := ../../addins/pulp/cva6-coherent
+genesys2cva6dcsoc: export board := genesys2soc
+genesys2cva6dcsoc: export boardconfig := genesys2cva6dcsoc
+genesys2cva6dcsoc: export SYSTEMCLOCK := 60000000
+genesys2cva6dcsoc: export SPL_DEVICE_TREE := cvwsoc-spl-genesys2cva6dc
+genesys2cva6dcsoc: export MEM_WIDTH := 64
+genesys2cva6dcsoc: export litedramconfig := genesys2soc
+genesys2cva6dcsoc: export MARCH := -march=rv64imfdc_zicsr_zifencei
+genesys2cva6dcsoc: FPGA_GENESYS2SOC
+
+# genesys2cva6spdcsoc: export PHYSOPT := 1
+genesys2cva6spdcsoc: CVA6_SOURCE := ../../addins/pulp/cva6-coherent
+genesys2cva6spdcsoc: export board := genesys2soc
+genesys2cva6spdcsoc: export boardconfig := genesys2cva6spdcsoc
+genesys2cva6spdcsoc: export SYSTEMCLOCK := 60000000
+genesys2cva6spdcsoc: export SPL_DEVICE_TREE := cvwsoc-spl-genesys2cva6dc
+genesys2cva6spdcsoc: export MEM_WIDTH := 64
+genesys2cva6spdcsoc: export litedramconfig := genesys2soc
+genesys2cva6spdcsoc: export MARCH := -march=rv64imfdc_zicsr_zifencei
+genesys2cva6spdcsoc: FPGA_GENESYS2SOC
+
+# genesys2cva6dcrv32w64soc: export PHYSOPT := 1
+genesys2cva6dcrv32w64soc: CVA6_SOURCE := ../../addins/pulp/cva6-coherent
+genesys2cva6dcrv32w64soc: export board := genesys2rv32w64soc
+genesys2cva6dcrv32w64soc: export boardconfig := genesys2cva6dcrv32w64soc
+genesys2cva6dcrv32w64soc: export SYSTEMCLOCK := 75000000
+genesys2cva6dcrv32w64soc: export SPL_DEVICE_TREE := cvwsoc-spl-genesys2cva6dcrv32
+genesys2cva6dcrv32w64soc: export MEM_WIDTH := 64
+genesys2cva6dcrv32w64soc: export litedramconfig := genesys2soc
+genesys2cva6dcrv32w64soc: export MARCH := -march=rv32imac_zicsr_zifencei
+genesys2cva6dcrv32w64soc: FPGA_GENESYS2RV32SOC
+
+# genesys2cva6spdcrv32w64soc: export PHYSOPT := 1
+genesys2cva6spdcrv32w64soc: CVA6_SOURCE := ../../addins/pulp/cva6-coherent
+genesys2cva6spdcrv32w64soc: export board := genesys2rv32w64soc
+genesys2cva6spdcrv32w64soc: export boardconfig := genesys2cva6spdcrv32w64soc
+genesys2cva6spdcrv32w64soc: export SYSTEMCLOCK := 75000000
+genesys2cva6spdcrv32w64soc: export SPL_DEVICE_TREE := cvwsoc-spl-genesys2cva6dcrv32
+genesys2cva6spdcrv32w64soc: export MEM_WIDTH := 64
+genesys2cva6spdcrv32w64soc: export litedramconfig := genesys2soc
+genesys2cva6spdcrv32w64soc: export MARCH := -march=rv32imac_zicsr_zifencei
+genesys2cva6spdcrv32w64soc: FPGA_GENESYS2RV32SOC
+
+# genesys2cva6spqcrv32w64soc: export PHYSOPT := 1
+genesys2cva6spqcrv32w64soc: CVA6_SOURCE := ../../addins/pulp/cva6-coherent
+genesys2cva6spqcrv32w64soc: export board := genesys2rv32w64soc
+genesys2cva6spqcrv32w64soc: export boardconfig := genesys2cva6spqcrv32w64soc
+genesys2cva6spqcrv32w64soc: export SYSTEMCLOCK := 75000000
+genesys2cva6spqcrv32w64soc: export SPL_DEVICE_TREE := cvwsoc-spl-genesys2cva6qc
+genesys2cva6spqcrv32w64soc: export MEM_WIDTH := 64
+genesys2cva6spqcrv32w64soc: export litedramconfig := genesys2soc
+genesys2cva6spqcrv32w64soc: export MARCH := -march=rv32imac_zicsr_zifencei
+genesys2cva6spqcrv32w64soc: FPGA_GENESYS2RV32SOC
+
 # Reuse parent board/clock recipes with a distinct LLC configuration.
 LLC_SOC_TARGETS := genesys2llccva6soc genesys2llccva6rv32w64soc genesys2llccva6spsoc \
     genesys2llcsoc genesys2llcrv32w64soc genesys2llcvexsoc
@@ -253,8 +312,8 @@ UNCORE_RAM_BASE = $(shell grep 'UNCORE_RAM_BASE' $(CONFIG_VH) | sed 's/.*=.*h\([
 UNCORE_RAM_RANGE = $(shell grep 'UNCORE_RAM_RANGE' $(CONFIG_VH) | sed 's/.*=.*h\([[:alnum:]]*\);/\1/g' | sed 's/\(.*\)/base=16;\1+1/g' | bc | sed 's/\(.*\)/0x\1/g')
 _UBERDDR3_SUPPORTED = $(shell grep 'UBERDDR3_SUPPORTED' $(CONFIG_VH) | sed -n 's/.*=[[:space:]]*\([[:alnum:]_]*\);/\1/p')
 
-SOC_CONFIG_TARGETS := \
-	genesys2soc genesys2cva6soc genesys2cva6spsoc genesys2cva6sprv32w64soc genesys2cva6rv32w64soc \
+SOC_CONFIG_TARGETS := genesys2cva6spqcrv32w64soc \
+	genesys2cva6dcsoc genesys2cva6spdcsoc genesys2cva6dcrv32w64soc genesys2cva6spdcrv32w64soc genesys2soc genesys2cva6soc genesys2cva6spsoc genesys2cva6sprv32w64soc genesys2cva6rv32w64soc \
 	genesys2rv32soc genesys2rv32minsoc genesys2rv32w64soc genesys2vexsoc genesys2vexiirv32soc genesys2vexiisoc genesys2naxsoc genesys2naxrv32soc \
 	nexysa7soc nexysa7rv32w64soc nexysa7cva6rv32w64soc nexysa7cva6sprv32w64soc nexysa7vexsoc nexysa7vexiirv32soc nexysa7vexiisoc nexysa7naxrv32soc nexysa7naxsoc
 $(SOC_CONFIG_TARGETS): export LITEDRAM_SUPPORTED = $(_LITEDRAM_SUPPORTED)
@@ -425,9 +484,14 @@ CVA6_CONTROLLER := $(PULP_DIR)/cva6/core/controller.sv
 CVA6_AXI_ADAPTER := $(PULP_DIR)/cva6/core/cache_subsystem/axi_adapter.sv
 
 CVA6_DIR := $(PULP_DIR)/cva6
+CVA6_SOURCE ?= ../../addins/pulp/cva6
+# Direct preparation (native simulation) selects the same dependency as FPGA targets.
+ifneq ($(filter genesys2cva6dc% genesys2cva6spdc% genesys2cva6spqc%,$(boardconfig)),)
+CVA6_SOURCE := ../../addins/pulp/cva6-coherent
+endif
 .PHONY: PreProcessFilesSoC
 PreProcessFilesSoC: PreProcessFiles
-	cp ../../config/deriv/fpga$(boardconfig)/config.vh ../src/CopiedFiles_do_not_add_to_repo/config/config.vh
+	cp $(CONFIG_VH) ../src/CopiedFiles_do_not_add_to_repo/config/config.vh
 	# Copy Wishbone stuff
 	# ahb3lite_wb_bridge
 	mkdir ../src/CopiedFiles_do_not_add_to_repo/ahb3lite_wb_bridge
@@ -438,12 +502,17 @@ PreProcessFilesSoC: PreProcessFiles
 	# Copy verilog-axi stuff
 	cp -r ../../addins/verilog-axi  ../src/CopiedFiles_do_not_add_to_repo/
 	# Copy Pulp project stuff
-	cp -r ../../addins/pulp/ ../src/CopiedFiles_do_not_add_to_repo/
+	mkdir -p ../src/CopiedFiles_do_not_add_to_repo/pulp
+	cp -r $(filter-out ../../addins/pulp/cva6 ../../addins/pulp/cva6-coherent,$(wildcard ../../addins/pulp/*)) $(PULP_DIR)/
+	cp -r $(CVA6_SOURCE)/. $(CVA6_DIR)/
 	# Copy cvwsoc stuff
-	cp -r ../../addins/cvwsoc/  ../src/CopiedFiles_do_not_add_to_repo
+	# Firmware and CPU-specific integration RTL are loaded separately.
+	mkdir -p ../src/CopiedFiles_do_not_add_to_repo/cvwsoc
+	cp -r $(filter-out ../../addins/cvwsoc/u-boot ../../addins/cvwsoc/multicore,$(wildcard ../../addins/cvwsoc/*)) ../src/CopiedFiles_do_not_add_to_repo/cvwsoc/
 	# Copy the AXI-Stream audio datapath RTL
 	mkdir -p ../src/CopiedFiles_do_not_add_to_repo/verilog-axis/rtl
 	cp ../../addins/verilog-axis/rtl/axis_adapter.v \
+	   ../../addins/verilog-axis/rtl/axis_fifo.v \
 	   ../../addins/verilog-axis/rtl/axis_async_fifo.v \
 	   ../../addins/verilog-axis/rtl/axis_async_fifo_adapter.v \
 	   ../src/CopiedFiles_do_not_add_to_repo/verilog-axis/rtl/

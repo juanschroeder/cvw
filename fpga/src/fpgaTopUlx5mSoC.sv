@@ -42,6 +42,7 @@ module fpgaTopUlx5mSoC
   typedef logic user_t;
   `AXI_TYPEDEF_ALL(cpu_axi, addr_t, id_t, data_t, strb_t, user_t)
   localparam cvwsoc_cfg_t C = '{
+    NumCores: P.NUM_CORES,
     wally: P,
     cpu: cvwsoc_cpu_from_wally_cfg(P),
     bus: '{

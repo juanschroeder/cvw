@@ -32,7 +32,9 @@ import cvw::*;
 import cvwsoc_pkg::*;
 `include "parameter-defs.vh"
 
-module fpgaTop #(parameter logic RVVI_SYNTH_SUPPORTED = 0)
+module fpgaTop #(
+  parameter logic RVVI_SYNTH_SUPPORTED = 0
+)
   (input logic         default_200mhz_clk_p,
    input logic         default_200mhz_clk_n,
    input logic         resetn,
@@ -156,7 +158,8 @@ module fpgaTop #(parameter logic RVVI_SYNTH_SUPPORTED = 0)
         },
     ddr_atomics: '{
             MaxReadTxns: 16,
-            MaxWriteTxns: 8,
+            // Four writes shorten the multicore LR/SC queue path at 100 MHz.
+            MaxWriteTxns: cvwsoc_cpu_is_multicore(CpuType) ? 4 : 8,
             NumCuts: 1,
             FullBandwidth: 1'b1,
             CutOupPopInpGnt: 1'b1
@@ -164,6 +167,7 @@ module fpgaTop #(parameter logic RVVI_SYNTH_SUPPORTED = 0)
   };
 
   localparam cvwsoc_cfg_t C = '{
+    NumCores: P.NUM_CORES,
     wally:    P,
     cpu:      CpuType,
     bus:      BusCfg,
@@ -198,7 +202,7 @@ module fpgaTop #(parameter logic RVVI_SYNTH_SUPPORTED = 0)
   typedef logic [1:0]        cpu_axi_id_t;
   typedef logic [P.AHBW-1:0] cpu_axi_data_t;
   typedef logic [STRB_W-1:0] cpu_axi_strb_t;
-  typedef logic              cpu_axi_user_t;
+  typedef logic [cvwsoc_axi_user_width(P)-1:0] cpu_axi_user_t;
   `AXI_TYPEDEF_ALL_CT(cpu_axi, cpu_axi_req_t, cpu_axi_resp_t,
                       cpu_axi_addr_t, cpu_axi_id_t, cpu_axi_data_t,
                       cpu_axi_strb_t, cpu_axi_user_t)
@@ -214,6 +218,8 @@ module fpgaTop #(parameter logic RVVI_SYNTH_SUPPORTED = 0)
                       cpu_axi_strb_t, cpu_axi_user_t)
   typedef ddr_axi_req_t ahb_axi_req_t;
   typedef ddr_axi_resp_t ahb_axi_resp_t;
+  typedef logic [4+$clog2(C.NumCores+1):0] mc_id_t;
+  `AXI_TYPEDEF_ALL(mc, cpu_axi_addr_t, mc_id_t, cpu_axi_data_t, cpu_axi_strb_t, cpu_axi_user_t)
   typedef ddr_axi_req_t wishbone_axi_req_t;
   typedef ddr_axi_resp_t wishbone_axi_resp_t;
   ddr_axi_req_t ddr_axi_req;
@@ -225,7 +231,10 @@ module fpgaTop #(parameter logic RVVI_SYNTH_SUPPORTED = 0)
   wishbone_axi_req_t wishbone_axi_req;
   wishbone_axi_resp_t wishbone_axi_resp;
 
-  logic ahb_meip, ahb_seip;
+  localparam int NumHarts = C.NumCores;
+  (* mark_debug = "true" *) logic mc_dma_fault;
+
+  logic [NumHarts-1:0] ahb_meip, ahb_seip;
   logic wb_uart_irq, wb_eth_irq;
   (* mark_debug = "true" *) logic ddr_busclk, ddr_buscorerstn, ddr_busrstn;
 
@@ -236,7 +245,7 @@ module fpgaTop #(parameter logic RVVI_SYNTH_SUPPORTED = 0)
   (* mark_debug = "true" *) logic interconnect_aresetn;
   logic mb_reset;
   logic [3:0] cpu_axi_irq;
-  logic cpu_meip, cpu_seip;
+  logic [NumHarts-1:0] cpu_meip, cpu_seip;
   (* mark_debug = "true" *) logic cpu_clk_locked;
   logic clk167, clk200, audio_clk, clk48MHz_raw;
   (* mark_debug = "true" *) logic rst_req, resetn_comb;
@@ -349,18 +358,21 @@ module fpgaTop #(parameter logic RVVI_SYNTH_SUPPORTED = 0)
 //   assign WB_RMII_REF_CLK = rmii_clk50;
 // `endif
 
-  assign rst_req = ~resetn | south_reset;
+  // Losing the CPU clock must reset the bus/CCU domain too: DMA cannot
+  // retain transactions whose snooped caches have independently reset.
+  assign rst_req = ~resetn | south_reset | (cvwsoc_cpu_is_multicore(CpuType) & ~cpu_clk_locked);
+
   assign resetn_comb = ~rst_req;
 
   logic cpu_rst_ni; // cpu block reset: wait for bus core reset
   logic ddr_buscorerstn_sync;
-  
+
   sysrst sysrst (
-    .slowest_sync_clk(CPUCLK), 
-    .ext_reset_in(rst_req), 
+    .slowest_sync_clk(CPUCLK),
+    .ext_reset_in(rst_req),
     .aux_reset_in(1'b0),
-    .mb_debug_sys_rst(1'b0), 
-    .dcm_locked(cpu_clk_locked), 
+    .mb_debug_sys_rst(1'b0),
+    .dcm_locked(cpu_clk_locked),
     .mb_reset(mb_reset),
     .bus_struct_reset(bus_struct_reset),
     .peripheral_reset(peripheral_reset),
@@ -372,29 +384,46 @@ module fpgaTop #(parameter logic RVVI_SYNTH_SUPPORTED = 0)
   assign cpu_rst_ni = peripheral_aresetn & ddr_buscorerstn_sync;
 
 
-  assign cpu_meip = ahb_meip;
+
+  mc_req_t mc_manager_req;
+  mc_resp_t mc_manager_resp;
+  ddr_axi_req_t mc_dma_req;
+  ddr_axi_resp_t mc_dma_resp;
 
   cvwsoc_cpu #(
     .C(C),
     .AXI_ID_W(CPU_AXI_ID_WIDTH),
     .cpu_axi_req_t(cpu_axi_req_t),
-    .cpu_axi_resp_t(cpu_axi_resp_t)
+    .cpu_axi_resp_t(cpu_axi_resp_t),
+    .manager_req_t(mc_req_t),
+    .manager_resp_t(mc_resp_t),
+    .DmaIdWidth($bits(mc_dma_req.aw.id)),
+    .dma_req_t(ddr_axi_req_t),
+    .dma_resp_t(ddr_axi_resp_t)
   ) cpu (
     .clk_i(CPUCLK),
-    //.rst_ni(~bus_struct_reset),
     .rst_ni(cpu_rst_ni),
     .time_clk_i(CPUCLK),
+    .external_stall_i(RVVIStall),
+    .bus_clk_i(ddr_busclk),
+    .bus_rst_ni(ddr_busrstn),
     .meip_i(cpu_meip),
     .seip_i(cpu_seip),
-    .external_stall_i(RVVIStall),
+    .dma_req_i(mc_dma_req),
+    .dma_resp_o(mc_dma_resp),
+    .manager_req_o(mc_manager_req),
+    .manager_resp_i(mc_manager_resp),
     .axi_req_o(bridge_axi_req),
-    .axi_resp_i(bridge_axi_resp)
+    .axi_resp_i(bridge_axi_resp),
+    .dma_fault_o(mc_dma_fault),
+    .dma_retry_i(1'b0)
   );
 
+
   cvwsoc_ram #(
-    .C(C), 
+    .C(C),
     .CPU_AXI_ID_WIDTH(CPU_AXI_ID_WIDTH),
-    .ddr_axi_req_t(ddr_axi_req_t), 
+    .ddr_axi_req_t(ddr_axi_req_t),
     .ddr_axi_resp_t(ddr_axi_resp_t),
     .ddr_csr_axi_req_t(ddr_csr_axi_req_t),
     .ddr_csr_axi_resp_t(ddr_csr_axi_resp_t)
@@ -430,6 +459,8 @@ module fpgaTop #(parameter logic RVVI_SYNTH_SUPPORTED = 0)
 
   cvwsoc_axi #(
     .C(C),
+    .mc_axi_req_t(mc_req_t),
+    .mc_axi_resp_t(mc_resp_t),
     .CPU_AXI_ID_WIDTH(CPU_AXI_ID_WIDTH),
     .cpu_axi_req_t(cpu_axi_req_t),
     .cpu_axi_resp_t(cpu_axi_resp_t),
@@ -441,6 +472,11 @@ module fpgaTop #(parameter logic RVVI_SYNTH_SUPPORTED = 0)
     .wishbone_axi_req_t(wishbone_axi_req_t),
     .wishbone_axi_resp_t(wishbone_axi_resp_t)
   ) u_cvwsoc_axi (
+    .mc_manager_req_i(mc_manager_req),
+    .mc_manager_resp_o(mc_manager_resp),
+    .mc_dma_req_o(mc_dma_req),
+    .mc_dma_resp_i(mc_dma_resp),
+
     .CPUCLK_i(CPUCLK),
     .rgmii_tx125_i(1'b0),
     .rgmii_tx125_90_i(1'b0),
@@ -507,6 +543,7 @@ module fpgaTop #(parameter logic RVVI_SYNTH_SUPPORTED = 0)
 
   cvwsoc_ahb #(
     .P(C.wally),
+    .NumHarts(NumHarts),
     .AXI_ID_W($bits(ahb_axi_req.aw.id)),
     .axi_req_t(ahb_axi_req_t),
     .axi_resp_t(ahb_axi_resp_t)
@@ -546,7 +583,7 @@ module fpgaTop #(parameter logic RVVI_SYNTH_SUPPORTED = 0)
     if (C.wally.WISHBONE_SUPPORTED) begin : gen_fpga_wishbone
       cvwsoc_wishbone #(
         .P(C.wally),
-        .AXI_ID_W($bits(wishbone_axi_req.aw.id)),
+    .AXI_ID_W($bits(wishbone_axi_req.aw.id)),
         .axi_req_t(wishbone_axi_req_t),
         .axi_resp_t(wishbone_axi_resp_t)
       ) u_cvwsoc_wishbone (

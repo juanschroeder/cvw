@@ -52,9 +52,9 @@ proc cvwsoc_async_reg {label cell_re} {
 # ----------------------------------------------------------------
 # PLIC to CPU
 cvwsoc_false_path_to "PLIC to CPU Machine External Interrupt Pending input" \
-  {.*sync_meip/reg_q_reg\[0\]/D$}
+  {.*(sync_meip|machine_irq)/reg_q_reg\[0\]/D$}
 cvwsoc_false_path_to "PLIC to CPU Supervisor External Interrupt Pending input" \
-  {.*sync_seip/reg_q_reg\[0\]/D$}
+  {.*(sync_seip|supervisor_irq)/reg_q_reg\[0\]/D$}
 
 # ----------------------------------------------------------------
 # AHB-bridge
@@ -76,6 +76,13 @@ if {[llength $cvwsoc_sdspi_outputs]} {
 
 # ----------------------------------------------------------------
 # Reset / MIG
+
+# The multicore reset asserts asynchronously and releases through four CPU
+# flops. Only their asynchronous clear pins are exempt from timing.
+cvwsoc_false_path_to "Multicore CPU reset synchronizer" \
+  {^cpu/gen_cpu_cva6mc\.cluster/gen_mc_cdc\.core_reset/i_rstgen_bypass/synch_regs_q_reg\[[0-3]\]/CLR$}
+cvwsoc_async_reg "Multicore CPU reset synchronizer" \
+  {^cpu/gen_cpu_cva6mc\.cluster/gen_mc_cdc\.core_reset/i_rstgen_bypass/synch_regs_q_reg\[[0-3]\]$}
 
 cvwsoc_false_path_to "MIG init_calib_complete to sysrst" \
   {.*sysrst/U0/EXT_LPF/lpf_int_reg/D}
@@ -124,11 +131,11 @@ cvwsoc_async_reg "USB outHitSignal BufferCC" {.*outHitSignal_buffercc/buffers_[0
 
 cvwsoc_false_path_to "IDMA IRQ synchronizer" {.*dma_irq_sync_reg\[0\]/D}
 
-set cvwsoc_axi_cdc_async [get_nets -hier -quiet -regexp {.*u_axi_cdc/(.*/)?async_data_(aw|w|b|ar|r)_(data|wptr|rptr).*}]
-set cvwsoc_axi_cdc_start [cvwsoc_pins {.*u_axi_cdc/.*/i_cdc_fifo_gray_(src|dst)_(aw|w|b|ar|r)/(data_q_reg.*|wptr_q_reg.*|rptr_q_reg.*)/C$}]
+set cvwsoc_axi_cdc_async [get_nets -hier -quiet -regexp {.*(u_axi_cdc|manager_cdc|dma_cdc)/(.*/)?async_data_(aw|w|b|ar|r)_(data|wptr|rptr).*}]
+set cvwsoc_axi_cdc_start [cvwsoc_pins {.*(u_axi_cdc|manager_cdc|dma_cdc)/.*/i_cdc_fifo_gray_(src|dst)_(aw|w|b|ar|r)/(data_q_reg.*|wptr_q_reg.*|rptr_q_reg.*)/C$}]
 set cvwsoc_axi_cdc_end [concat \
-  [cvwsoc_pins {.*u_axi_cdc/.*/i_cdc_fifo_gray_(src|dst)_(aw|w|b|ar|r)/gen_sync.*reg_q_reg\[0\]/D$}] \
-  [cvwsoc_pins {.*u_axi_cdc/.*/i_cdc_fifo_gray_(src|dst)_(aw|w|b|ar|r)/i_spill_register/.*a_data_q_reg.*\/D$}]]
+  [cvwsoc_pins {.*(u_axi_cdc|manager_cdc|dma_cdc)/.*/i_cdc_fifo_gray_(src|dst)_(aw|w|b|ar|r)/gen_sync.*reg_q_reg\[0\]/D$}] \
+  [cvwsoc_pins {.*(u_axi_cdc|manager_cdc|dma_cdc)/.*/i_cdc_fifo_gray_(src|dst)_(aw|w|b|ar|r)/i_spill_register/.*a_data_q_reg.*\/D$}]]
 if {[llength $cvwsoc_axi_cdc_async] && [llength $cvwsoc_axi_cdc_start] && [llength $cvwsoc_axi_cdc_end]} {
   set cvwsoc_axi_cdc_clocks [get_clocks -quiet -of_objects $cvwsoc_axi_cdc_start]
   if {[llength $cvwsoc_axi_cdc_clocks] == 2} {

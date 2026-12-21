@@ -1,5 +1,21 @@
 source ../constraints/debug-defs.xdc
 
+# Multicore uses the common hart-zero aliases; the other pipeline probes are
+# specific to the single-core implementations and may be optimized away.
+if {[info exists multicore] && $multicore} {
+    create_debug_core u_ila_cpu ila
+    set_property C_DATA_DEPTH 1024 [get_debug_cores u_ila_cpu]
+    set_property C_INPUT_PIPE_STAGES 0 [get_debug_cores u_ila_cpu]
+    set_property ALL_PROBE_SAME_MU true [get_debug_cores u_ila_cpu]
+    set_property ALL_PROBE_SAME_MU_CNT 1 [get_debug_cores u_ila_cpu]
+    connect_debug_port u_ila_cpu/clk [get_nets CPUCLK]
+    ila_add_probe u_ila_cpu -bus cpu/PCM -msb auto -lsb 0 -order lsb2msb
+    ila_add_probe u_ila_cpu -net cpu/InstrValidM
+    ila_add_probe u_ila_cpu -net mc_dma_fault
+    return
+}
+
+
 #######################################################
 # CPU side ILA
 #######################################################

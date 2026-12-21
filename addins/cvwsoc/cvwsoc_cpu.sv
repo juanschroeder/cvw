@@ -5,13 +5,30 @@ module cvwsoc_cpu
   import cvwsoc_pkg::*;
 #(
   parameter cvwsoc_cfg_t C,
+  parameter int unsigned DmaIdWidth = 4,
+  parameter type dma_req_t = logic,
+  parameter type dma_resp_t = logic,
+  parameter type manager_req_t = logic,
+  parameter type manager_resp_t = logic,
   parameter int unsigned AXI_ID_W = 2,
   parameter type cpu_axi_req_t = logic,
   parameter type cpu_axi_resp_t = logic,
   parameter bit CLINT_SINGLE_BEAT = 0
 ) (
-  input logic clk_i, rst_ni, time_clk_i,
-  input logic meip_i, seip_i, external_stall_i,
+  input logic clk_i,
+  input logic rst_ni,
+  input logic time_clk_i,
+  input logic [C.NumCores-1:0] meip_i,
+  input logic [C.NumCores-1:0] seip_i,
+  input logic external_stall_i,
+  input logic bus_clk_i = 1'b0,
+  input logic bus_rst_ni = 1'b0,
+  input dma_req_t dma_req_i = '0,
+  output dma_resp_t dma_resp_o,
+  output manager_req_t manager_req_o,
+  input manager_resp_t manager_resp_i = '0,
+  output logic dma_fault_o,
+  input logic dma_retry_i = 1'b0,
   output cpu_axi_req_t axi_req_o,
   input cpu_axi_resp_t axi_resp_i
 );
@@ -28,14 +45,7 @@ module cvwsoc_cpu
   logic [63:0] mtime;
   logic mtip, msip;
 
-  // CDC: PLIC signals.  PULP's sync preserves the two FFs as an ASYNC_REG chain
   logic meip_synced_i, seip_synced_i, external_stall_synced_i;
-  sync #(.STAGES(2)) sync_meip (
-    .clk_i, .rst_ni, .serial_i(meip_i), .serial_o(meip_synced_i));
-  sync #(.STAGES(2)) sync_seip (
-    .clk_i, .rst_ni, .serial_i(seip_i), .serial_o(seip_synced_i));
-  sync #(.STAGES(2)) sync_ext_stall (
-    .clk_i, .rst_ni, .serial_i(external_stall_i), .serial_o(external_stall_synced_i));
 
   // Debug signals
   (* mark_debug = "true" *) logic HSELEXT;
@@ -83,13 +93,175 @@ module cvwsoc_cpu
 
 
 
-  if (C.cpu == CVWSOC_CPU_WALLY) begin : gen_cpu
+  // Keep probes local: Verilator links hierarchy before pruning inactive CPU
+  // branches, whose upstream implementations are deliberately not compiled together.
+  typedef struct packed {
+    logic  HSELEXT;
+    logic [P.PA_BITS-1:0] HADDR;
+    logic [P.AHBW-1:0] HWDATA, HRDATAEXT;
+    logic [P.AHBW/8-1:0] HWSTRB;
+    logic  HWRITE, HREADY, HREADYEXT, HRESPEXT;
+    logic [2:0] HSIZE, HBURST;
+    logic [1:0] HTRANS;
+    logic  hsel_axi, hready_axi;
+    logic [3:0] HPROT;
+    logic [ID_W-1:0] m_axi_awid, m_axi_bid, m_axi_arid, m_axi_rid;
+    logic [31:0] m_axi_awaddr, m_axi_araddr;
+    logic [7:0] m_axi_awlen, m_axi_arlen;
+    logic [2:0] m_axi_awsize, m_axi_arsize;
+    logic [1:0] m_axi_awburst, m_axi_arburst, m_axi_bresp, m_axi_rresp;
+    logic  m_axi_awvalid, m_axi_awready, m_axi_wlast, m_axi_wvalid, m_axi_wready;
+    logic  m_axi_bvalid, m_axi_bready, m_axi_arvalid, m_axi_arready;
+    logic  m_axi_rlast, m_axi_rvalid, m_axi_rready;
+    logic [P.AHBW-1:0] m_axi_wdata, m_axi_rdata;
+    logic [P.AHBW/8-1:0] m_axi_wstrb;
+    logic [P.XLEN-1:0] PCM;
+    logic  InstrValidM, TrapM, StallM, FlushM;
+    logic [31:0] InstrM;
+    logic [P.XLEN-1:0] dbg_pcf, dbg_pcd;
+    logic [31:0] dbg_icache_instr_f, dbg_instr_raw_f, dbg_postspill_instr_raw_f;
+    logic [31:0] dbg_instr_raw_d, dbg_instr_d;
+    logic  dbg_icache_miss_f, dbg_icache_stall_f, dbg_cacheable_f;
+    logic  dbg_load_misaligned_fault_m, dbg_load_access_fault_m, dbg_load_page_fault_m;
+    logic  dbg_store_amo_misaligned_fault_m, dbg_store_amo_access_fault_m, dbg_store_amo_page_fault_m;
+    logic  dbg_instr_misaligned_fault_m, dbg_instr_access_fault_m, dbg_instr_page_fault_m;
+    logic [3:0] dbg_trap_cause_m;
+    logic  dbg_trap_exception_m, dbg_trap_interrupt_m;
+    logic [P.XLEN-1:0] dbg_trap_epc_m, dbg_trap_vector_m, dbg_trap_tval_src_m;
+    logic [P.XLEN-1:0] dbg_gpr_ra, dbg_gpr_sp, dbg_gpr_s1, dbg_gpr_a0, dbg_gpr_a1, dbg_gpr_a2;
+    logic [P.XLEN-1:0] dbg_gpr_s2, dbg_gpr_s3, dbg_gpr_s4, dbg_gpr_result_w;
+    logic  dbg_gpr_regwrite_w;
+    logic [4:0] dbg_gpr_rd_w;
+  } cpu_debug_t;
+  cpu_debug_t cpu_debug;
+
+  assign HSELEXT = cpu_debug.HSELEXT;
+  assign HADDR = cpu_debug.HADDR;
+  assign HWDATA = cpu_debug.HWDATA;
+  assign HRDATAEXT = cpu_debug.HRDATAEXT;
+  assign HWSTRB = cpu_debug.HWSTRB;
+  assign HWRITE = cpu_debug.HWRITE;
+  assign HREADY = cpu_debug.HREADY;
+  assign HREADYEXT = cpu_debug.HREADYEXT;
+  assign HRESPEXT = cpu_debug.HRESPEXT;
+  assign HSIZE = cpu_debug.HSIZE;
+  assign HBURST = cpu_debug.HBURST;
+  assign HTRANS = cpu_debug.HTRANS;
+  assign hsel_axi = cpu_debug.hsel_axi;
+  assign hready_axi = cpu_debug.hready_axi;
+  assign HPROT = cpu_debug.HPROT;
+  assign m_axi_awid = cpu_debug.m_axi_awid;
+  assign m_axi_bid = cpu_debug.m_axi_bid;
+  assign m_axi_arid = cpu_debug.m_axi_arid;
+  assign m_axi_rid = cpu_debug.m_axi_rid;
+  assign m_axi_awaddr = cpu_debug.m_axi_awaddr;
+  assign m_axi_araddr = cpu_debug.m_axi_araddr;
+  assign m_axi_awlen = cpu_debug.m_axi_awlen;
+  assign m_axi_arlen = cpu_debug.m_axi_arlen;
+  assign m_axi_awsize = cpu_debug.m_axi_awsize;
+  assign m_axi_arsize = cpu_debug.m_axi_arsize;
+  assign m_axi_awburst = cpu_debug.m_axi_awburst;
+  assign m_axi_arburst = cpu_debug.m_axi_arburst;
+  assign m_axi_bresp = cpu_debug.m_axi_bresp;
+  assign m_axi_rresp = cpu_debug.m_axi_rresp;
+  assign m_axi_awvalid = cpu_debug.m_axi_awvalid;
+  assign m_axi_awready = cpu_debug.m_axi_awready;
+  assign m_axi_wlast = cpu_debug.m_axi_wlast;
+  assign m_axi_wvalid = cpu_debug.m_axi_wvalid;
+  assign m_axi_wready = cpu_debug.m_axi_wready;
+  assign m_axi_bvalid = cpu_debug.m_axi_bvalid;
+  assign m_axi_bready = cpu_debug.m_axi_bready;
+  assign m_axi_arvalid = cpu_debug.m_axi_arvalid;
+  assign m_axi_arready = cpu_debug.m_axi_arready;
+  assign m_axi_rlast = cpu_debug.m_axi_rlast;
+  assign m_axi_rvalid = cpu_debug.m_axi_rvalid;
+  assign m_axi_rready = cpu_debug.m_axi_rready;
+  assign m_axi_wdata = cpu_debug.m_axi_wdata;
+  assign m_axi_rdata = cpu_debug.m_axi_rdata;
+  assign m_axi_wstrb = cpu_debug.m_axi_wstrb;
+  assign PCM = cpu_debug.PCM;
+  assign InstrValidM = cpu_debug.InstrValidM;
+  assign TrapM = cpu_debug.TrapM;
+  assign StallM = cpu_debug.StallM;
+  assign FlushM = cpu_debug.FlushM;
+  assign InstrM = cpu_debug.InstrM;
+  assign dbg_pcf = cpu_debug.dbg_pcf;
+  assign dbg_pcd = cpu_debug.dbg_pcd;
+  assign dbg_icache_instr_f = cpu_debug.dbg_icache_instr_f;
+  assign dbg_instr_raw_f = cpu_debug.dbg_instr_raw_f;
+  assign dbg_postspill_instr_raw_f = cpu_debug.dbg_postspill_instr_raw_f;
+  assign dbg_instr_raw_d = cpu_debug.dbg_instr_raw_d;
+  assign dbg_instr_d = cpu_debug.dbg_instr_d;
+  assign dbg_icache_miss_f = cpu_debug.dbg_icache_miss_f;
+  assign dbg_icache_stall_f = cpu_debug.dbg_icache_stall_f;
+  assign dbg_cacheable_f = cpu_debug.dbg_cacheable_f;
+  assign dbg_load_misaligned_fault_m = cpu_debug.dbg_load_misaligned_fault_m;
+  assign dbg_load_access_fault_m = cpu_debug.dbg_load_access_fault_m;
+  assign dbg_load_page_fault_m = cpu_debug.dbg_load_page_fault_m;
+  assign dbg_store_amo_misaligned_fault_m = cpu_debug.dbg_store_amo_misaligned_fault_m;
+  assign dbg_store_amo_access_fault_m = cpu_debug.dbg_store_amo_access_fault_m;
+  assign dbg_store_amo_page_fault_m = cpu_debug.dbg_store_amo_page_fault_m;
+  assign dbg_instr_misaligned_fault_m = cpu_debug.dbg_instr_misaligned_fault_m;
+  assign dbg_instr_access_fault_m = cpu_debug.dbg_instr_access_fault_m;
+  assign dbg_instr_page_fault_m = cpu_debug.dbg_instr_page_fault_m;
+  assign dbg_trap_cause_m = cpu_debug.dbg_trap_cause_m;
+  assign dbg_trap_exception_m = cpu_debug.dbg_trap_exception_m;
+  assign dbg_trap_interrupt_m = cpu_debug.dbg_trap_interrupt_m;
+  assign dbg_trap_epc_m = cpu_debug.dbg_trap_epc_m;
+  assign dbg_trap_vector_m = cpu_debug.dbg_trap_vector_m;
+  assign dbg_trap_tval_src_m = cpu_debug.dbg_trap_tval_src_m;
+  assign dbg_gpr_ra = cpu_debug.dbg_gpr_ra;
+  assign dbg_gpr_sp = cpu_debug.dbg_gpr_sp;
+  assign dbg_gpr_s1 = cpu_debug.dbg_gpr_s1;
+  assign dbg_gpr_a0 = cpu_debug.dbg_gpr_a0;
+  assign dbg_gpr_a1 = cpu_debug.dbg_gpr_a1;
+  assign dbg_gpr_a2 = cpu_debug.dbg_gpr_a2;
+  assign dbg_gpr_s2 = cpu_debug.dbg_gpr_s2;
+  assign dbg_gpr_s3 = cpu_debug.dbg_gpr_s3;
+  assign dbg_gpr_s4 = cpu_debug.dbg_gpr_s4;
+  assign dbg_gpr_result_w = cpu_debug.dbg_gpr_result_w;
+  assign dbg_gpr_regwrite_w = cpu_debug.dbg_gpr_regwrite_w;
+  assign dbg_gpr_rd_w = cpu_debug.dbg_gpr_rd_w;
+
+  if (C.cpu == CVWSOC_CPU_CVA6MC || C.cpu == CVWSOC_CPU_CVA6SPMC) begin : gen_cpu_cva6mc
+    assign axi_req_o = '0;
+
+    cvwsoc_cpu_cva6mc #(
+      .C(C),
+      .debug_t(cpu_debug_t),
+      .DmaIdWidth(DmaIdWidth),
+      .dma_req_t(dma_req_t),
+      .dma_resp_t(dma_resp_t),
+      .manager_req_t(manager_req_t),
+      .manager_resp_t(manager_resp_t)
+    ) cluster (
+      .debug_o(cpu_debug),
+      .clk_i,
+      .rst_ni,
+      .bus_clk_i,
+      .bus_rst_ni,
+      .meip_i,
+      .seip_i,
+      .dma_req_i,
+      .dma_resp_o,
+      .manager_req_o,
+      .manager_resp_i,
+      .dma_fault_o,
+      .dma_retry_i
+    );
+
+  end
+
+  else if (C.cpu == CVWSOC_CPU_WALLY) begin : gen_cpu
+
     cvwsoc_cpu_wally #(
         .P(P),
+        .debug_t(cpu_debug_t),
         .AXI_ID_W(AXI_ID_W),
         .axi_req_t(cpu_int_req_t),
         .axi_resp_t(cpu_int_resp_t)
     )  wally (
+        .debug_o(cpu_debug),
         .clk_i, 
         .rst_ni,
         .mtime_i(mtime),
@@ -101,107 +273,16 @@ module cvwsoc_cpu
         .axi_req_o(wally_req),
         .axi_resp_i(wally_resp) );
 
-    // Debug signals
-    assign HSELEXT = wally.hsel_axi;
-    assign HADDR = wally.HADDR;
-    assign HWDATA = wally.HWDATA;
-    assign HWSTRB = wally.HWSTRB;
-    assign HWRITE = wally.HWRITE;
-    assign HSIZE = wally.HSIZE;
-    assign HBURST = wally.HBURST;
-    assign HTRANS = wally.HTRANS;
-    assign HPROT = wally.HPROT;
-    assign HREADY = wally.HREADY;
-    assign HRDATAEXT = wally.HRDATA;
-    assign HREADYEXT = wally.HREADY;
-    assign HRESPEXT = wally.HRESP;
-    assign hready_axi = wally.hready_axi;
-    assign hsel_axi = wally.hsel_axi;
-
-
-    assign m_axi_awid = wally.awid;
-    assign m_axi_awaddr = wally.awaddr;
-    assign m_axi_awlen = wally.awlen;
-    assign m_axi_awsize = wally.awsize;
-    assign m_axi_awburst = wally.awburst;
-    assign m_axi_awvalid = wally.awvalid;
-    assign m_axi_awready = wally.awready;
-    assign m_axi_wdata = wally.wdata;
-    assign m_axi_wstrb = wally.wstrb;
-    assign m_axi_wlast = wally.wlast;
-    assign m_axi_wvalid = wally.wvalid;
-    assign m_axi_wready = wally.wready;
-    assign m_axi_bid = wally.bid;
-    assign m_axi_bresp = wally.bresp;
-    assign m_axi_bvalid = wally.bvalid;
-    assign m_axi_bready = wally.bready;
-    assign m_axi_arid = wally.arid;
-    assign m_axi_araddr = wally.araddr;
-    assign m_axi_arlen = wally.arlen;
-    assign m_axi_arsize = wally.arsize;
-    assign m_axi_arburst = wally.arburst;
-    assign m_axi_arvalid = wally.arvalid;
-    assign m_axi_arready = wally.arready;
-    assign m_axi_rid = wally.rid;
-    assign m_axi_rdata = wally.rdata;
-    assign m_axi_rresp = wally.rresp;
-    assign m_axi_rlast = wally.rlast;
-    assign m_axi_rvalid = wally.rvalid;
-    assign m_axi_rready = wally.rready;
-
-
-    assign PCM = wally.core.ifu.PCM;
-    assign dbg_pcf = wally.core.ifu.PCF;
-    assign dbg_pcd = wally.core.ifu.PCD;
-    assign dbg_icache_instr_f = wally.core.ifu.ICacheInstrF;
-    assign dbg_instr_raw_f = wally.core.ifu.InstrRawF;
-    assign dbg_postspill_instr_raw_f = wally.core.ifu.PostSpillInstrRawF;
-    assign dbg_instr_raw_d = wally.core.ifu.InstrRawD;
-    assign dbg_instr_d = wally.core.ifu.InstrD;
-    assign dbg_icache_miss_f = wally.core.ifu.ICacheMiss;
-    assign dbg_icache_stall_f = wally.core.ifu.ICacheStallF;
-    assign dbg_cacheable_f = wally.core.ifu.CacheableF;
-    assign InstrValidM = wally.core.ieu.InstrValidM;
-    assign InstrM = wally.core.InstrM;
-    assign TrapM = wally.core.TrapM;
-    assign StallM = wally.core.StallM;
-    assign FlushM = wally.core.FlushM;
-    assign dbg_load_misaligned_fault_m = wally.core.LoadMisalignedFaultM;
-    assign dbg_load_access_fault_m = wally.core.LoadAccessFaultM;
-    assign dbg_load_page_fault_m = wally.core.LoadPageFaultM;
-    assign dbg_store_amo_misaligned_fault_m = wally.core.StoreAmoMisalignedFaultM;
-    assign dbg_store_amo_access_fault_m = wally.core.StoreAmoAccessFaultM;
-    assign dbg_store_amo_page_fault_m = wally.core.StoreAmoPageFaultM;
-    assign dbg_instr_misaligned_fault_m = wally.core.InstrMisalignedFaultM;
-    assign dbg_instr_access_fault_m = wally.core.priv.priv.InstrAccessFaultM;
-    assign dbg_instr_page_fault_m = wally.core.priv.priv.InstrPageFaultM;
-    assign dbg_trap_cause_m = wally.core.priv.priv.CauseM;
-    assign dbg_trap_exception_m = wally.core.priv.priv.ExceptionM;
-    assign dbg_trap_interrupt_m = wally.core.priv.priv.InterruptM;
-    assign dbg_trap_epc_m = wally.core.EPCM;
-    assign dbg_trap_vector_m = wally.core.TrapVectorM;
-    assign dbg_trap_tval_src_m = wally.core.IEUAdrxTvalM;
-    assign dbg_gpr_ra = wally.core.ieu.dp.regf.rf[1];
-    assign dbg_gpr_sp = wally.core.ieu.dp.regf.rf[2];
-    assign dbg_gpr_s1 = wally.core.ieu.dp.regf.rf[9];
-    assign dbg_gpr_a0 = wally.core.ieu.dp.regf.rf[10];
-    assign dbg_gpr_a1 = wally.core.ieu.dp.regf.rf[11];
-    assign dbg_gpr_a2 = wally.core.ieu.dp.regf.rf[12];
-    assign dbg_gpr_s2 = wally.core.ieu.dp.regf.rf[18];
-    assign dbg_gpr_s3 = wally.core.ieu.dp.regf.rf[19];
-    assign dbg_gpr_s4 = wally.core.ieu.dp.regf.rf[20];
-    assign dbg_gpr_regwrite_w = wally.core.ieu.RegWriteW;
-    assign dbg_gpr_rd_w = wally.core.ieu.RdW;
-    assign dbg_gpr_result_w = wally.core.ieu.dp.ResultW;
-
   end else if (C.cpu == CVWSOC_CPU_VEXRISCV) begin : gen_cpu_vexriscv
 
     cvwsoc_cpu_vexriscv #(
         .P(P),
+        .debug_t(cpu_debug_t),
         .AXI_ID_W(AXI_ID_W),
         .axi_req_t(cpu_int_req_t),
         .axi_resp_t(cpu_int_resp_t)
     ) vexriscv (
+        .debug_o(cpu_debug),
         .clk_i,
         .rst_ni,
         .mtime_i(mtime),
@@ -212,73 +293,17 @@ module cvwsoc_cpu
         .external_stall_i(external_stall_synced_i),
         .axi_req_o(wally_req),
         .axi_resp_i(wally_resp) );
-
-    // VexriscvCVWSoC is AXI-native and has no AHB debug port.
-    assign HSELEXT = 1'b0;
-    assign HADDR = '0;
-    assign HWDATA = '0;
-    assign HWSTRB = '0;
-    assign HWRITE = 1'b0;
-    assign HSIZE = '0;
-    assign HBURST = '0;
-    assign HPROT = '0;
-    assign HTRANS = '0;
-    assign HREADY = 1'b0;
-    assign HRDATAEXT = '0;
-    assign HREADYEXT = 1'b0;
-    assign HRESPEXT = 1'b0;
-    assign hsel_axi = 1'b0;
-    assign hready_axi = 1'b0;
-
-    // Preserve the existing testbench-visible AXI probes.
-    assign m_axi_awid = vexriscv.cpu_axi_req.aw.id;
-    assign m_axi_awaddr = vexriscv.cpu_axi_req.aw.addr;
-    assign m_axi_awlen = vexriscv.cpu_axi_req.aw.len;
-    assign m_axi_awsize = vexriscv.cpu_axi_req.aw.size;
-    assign m_axi_awburst = vexriscv.cpu_axi_req.aw.burst;
-    assign m_axi_awvalid = vexriscv.cpu_axi_req.aw_valid;
-    assign m_axi_awready = vexriscv.cpu_axi_resp.aw_ready;
-    assign m_axi_wdata = vexriscv.cpu_axi_req.w.data;
-    assign m_axi_wstrb = vexriscv.cpu_axi_req.w.strb;
-    assign m_axi_wlast = vexriscv.cpu_axi_req.w.last;
-    assign m_axi_wvalid = vexriscv.cpu_axi_req.w_valid;
-    assign m_axi_wready = vexriscv.cpu_axi_resp.w_ready;
-    assign m_axi_bid = vexriscv.cpu_axi_resp.b.id;
-    assign m_axi_bresp = vexriscv.cpu_axi_resp.b.resp;
-    assign m_axi_bvalid = vexriscv.cpu_axi_resp.b_valid;
-    assign m_axi_bready = vexriscv.cpu_axi_req.b_ready;
-    assign m_axi_arid = vexriscv.cpu_axi_req.ar.id;
-    assign m_axi_araddr = vexriscv.cpu_axi_req.ar.addr;
-    assign m_axi_arlen = vexriscv.cpu_axi_req.ar.len;
-    assign m_axi_arsize = vexriscv.cpu_axi_req.ar.size;
-    assign m_axi_arburst = vexriscv.cpu_axi_req.ar.burst;
-    assign m_axi_arvalid = vexriscv.cpu_axi_req.ar_valid;
-    assign m_axi_arready = vexriscv.cpu_axi_resp.ar_ready;
-    assign m_axi_rid = vexriscv.cpu_axi_resp.r.id;
-    assign m_axi_rdata = vexriscv.cpu_axi_resp.r.data;
-    assign m_axi_rresp = vexriscv.cpu_axi_resp.r.resp;
-    assign m_axi_rlast = vexriscv.cpu_axi_resp.r.last;
-    assign m_axi_rvalid = vexriscv.cpu_axi_resp.r_valid;
-    assign m_axi_rready = vexriscv.cpu_axi_req.r_ready;
-
-    // Map the generated VexRiscv pipeline's memory stage onto the existing
-    // CPU debug convention.  These signals are retained by mark_debug above
-    // and are consequently available in the FPGA ILA just as for Wally.
-    assign PCM         = vexriscv.core.memory_PC;
-    assign InstrM      = vexriscv.core.memory_INSTRUCTION;
-    assign InstrValidM = vexriscv.core.memory_arbitration_isValid;
-    assign StallM      = vexriscv.core.memory_arbitration_isStuck;
-    assign FlushM      = vexriscv.core.memory_arbitration_isFlushed;
-    assign TrapM       = vexriscv.core.CsrPlugin_exceptionPortCtrl_exceptionValids_memory;
 
   end else if (C.cpu == CVWSOC_CPU_VEXIIRISCV) begin : gen_cpu_vexiiriscv
 
     cvwsoc_cpu_vexiiriscv #(
         .P(P),
+        .debug_t(cpu_debug_t),
         .AXI_ID_W(AXI_ID_W),
         .axi_req_t(cpu_int_req_t),
         .axi_resp_t(cpu_int_resp_t)
     ) vexiiriscv (
+        .debug_o(cpu_debug),
         .clk_i,
         .rst_ni,
         .mtime_i(mtime),
@@ -290,69 +315,16 @@ module cvwsoc_cpu
         .axi_req_o(wally_req),
         .axi_resp_i(wally_resp) );
 
-    // VexiiRiscv is AXI-native and has no AHB debug port.
-    assign HSELEXT = 1'b0;
-    assign HADDR = '0;
-    assign HWDATA = '0;
-    assign HWSTRB = '0;
-    assign HWRITE = 1'b0;
-    assign HSIZE = '0;
-    assign HBURST = '0;
-    assign HPROT = '0;
-    assign HTRANS = '0;
-    assign HREADY = 1'b0;
-    assign HRDATAEXT = '0;
-    assign HREADYEXT = 1'b0;
-    assign HRESPEXT = 1'b0;
-    assign hsel_axi = 1'b0;
-    assign hready_axi = 1'b0;
-
-    // Preserve the existing testbench-visible AXI probes.
-    assign m_axi_awid = vexiiriscv.cpu_axi_req.aw.id;
-    assign m_axi_awaddr = vexiiriscv.cpu_axi_req.aw.addr;
-    assign m_axi_awlen = vexiiriscv.cpu_axi_req.aw.len;
-    assign m_axi_awsize = vexiiriscv.cpu_axi_req.aw.size;
-    assign m_axi_awburst = vexiiriscv.cpu_axi_req.aw.burst;
-    assign m_axi_awvalid = vexiiriscv.cpu_axi_req.aw_valid;
-    assign m_axi_awready = vexiiriscv.cpu_axi_resp.aw_ready;
-    assign m_axi_wdata = vexiiriscv.cpu_axi_req.w.data;
-    assign m_axi_wstrb = vexiiriscv.cpu_axi_req.w.strb;
-    assign m_axi_wlast = vexiiriscv.cpu_axi_req.w.last;
-    assign m_axi_wvalid = vexiiriscv.cpu_axi_req.w_valid;
-    assign m_axi_wready = vexiiriscv.cpu_axi_resp.w_ready;
-    assign m_axi_bid = vexiiriscv.cpu_axi_resp.b.id;
-    assign m_axi_bresp = vexiiriscv.cpu_axi_resp.b.resp;
-    assign m_axi_bvalid = vexiiriscv.cpu_axi_resp.b_valid;
-    assign m_axi_bready = vexiiriscv.cpu_axi_req.b_ready;
-    assign m_axi_arid = vexiiriscv.cpu_axi_req.ar.id;
-    assign m_axi_araddr = vexiiriscv.cpu_axi_req.ar.addr;
-    assign m_axi_arlen = vexiiriscv.cpu_axi_req.ar.len;
-    assign m_axi_arsize = vexiiriscv.cpu_axi_req.ar.size;
-    assign m_axi_arburst = vexiiriscv.cpu_axi_req.ar.burst;
-    assign m_axi_arvalid = vexiiriscv.cpu_axi_req.ar_valid;
-    assign m_axi_arready = vexiiriscv.cpu_axi_resp.ar_ready;
-    assign m_axi_rid = vexiiriscv.cpu_axi_resp.r.id;
-    assign m_axi_rdata = vexiiriscv.cpu_axi_resp.r.data;
-    assign m_axi_rresp = vexiiriscv.cpu_axi_resp.r.resp;
-    assign m_axi_rlast = vexiiriscv.cpu_axi_resp.r.last;
-    assign m_axi_rvalid = vexiiriscv.cpu_axi_resp.r_valid;
-    assign m_axi_rready = vexiiriscv.cpu_axi_req.r_ready;
-
-    assign PCM = vexiiriscv.dbg_pc;
-    assign InstrM = vexiiriscv.dbg_instr;
-    assign InstrValidM = vexiiriscv.dbg_retire;
-    assign StallM = 1'b0;
-    assign FlushM = 1'b0;
-    assign TrapM = vexiiriscv.dbg_trap;
-
   end else if (C.cpu == CVWSOC_CPU_NAXRISCV) begin : gen_cpu_naxriscv
 
     cvwsoc_cpu_naxriscv #(
         .P(P),
+        .debug_t(cpu_debug_t),
         .AXI_ID_W(AXI_ID_W),
         .axi_req_t(cpu_int_req_t),
         .axi_resp_t(cpu_int_resp_t)
     ) naxriscv (
+        .debug_o(cpu_debug),
         .clk_i,
         .rst_ni,
         .mtime_i(mtime),
@@ -365,114 +337,17 @@ module cvwsoc_cpu
         .axi_resp_i(wally_resp)
     );
 
-    // NaxRiscv is AXI-native and has no AHB debug port.
-    assign HSELEXT = 1'b0;
-    assign HADDR = '0;
-    assign HWDATA = '0;
-    assign HWSTRB = '0;
-    assign HWRITE = 1'b0;
-    assign HSIZE = '0;
-    assign HBURST = '0;
-    assign HPROT = '0;
-    assign HTRANS = '0;
-    assign HREADY = 1'b0;
-    assign HRDATAEXT = '0;
-    assign HREADYEXT = 1'b0;
-    assign HRESPEXT = 1'b0;
-    assign hsel_axi = 1'b0;
-    assign hready_axi = 1'b0;
-
-    // Preserve the existing testbench-visible AXI probes.
-    assign m_axi_awid = wally_req.aw.id;
-    assign m_axi_awaddr = wally_req.aw.addr;
-    assign m_axi_awlen = wally_req.aw.len;
-    assign m_axi_awsize = wally_req.aw.size;
-    assign m_axi_awburst = wally_req.aw.burst;
-    assign m_axi_awvalid = wally_req.aw_valid;
-    assign m_axi_awready = wally_resp.aw_ready;
-    assign m_axi_wdata = wally_req.w.data;
-    assign m_axi_wstrb = wally_req.w.strb;
-    assign m_axi_wlast = wally_req.w.last;
-    assign m_axi_wvalid = wally_req.w_valid;
-    assign m_axi_wready = wally_resp.w_ready;
-    assign m_axi_bid = wally_resp.b.id;
-    assign m_axi_bresp = wally_resp.b.resp;
-    assign m_axi_bvalid = wally_resp.b_valid;
-    assign m_axi_bready = wally_req.b_ready;
-    assign m_axi_arid = wally_req.ar.id;
-    assign m_axi_araddr = wally_req.ar.addr;
-    assign m_axi_arlen = wally_req.ar.len;
-    assign m_axi_arsize = wally_req.ar.size;
-    assign m_axi_arburst = wally_req.ar.burst;
-    assign m_axi_arvalid = wally_req.ar_valid;
-    assign m_axi_arready = wally_resp.ar_ready;
-    assign m_axi_rid = wally_resp.r.id;
-    assign m_axi_rdata = wally_resp.r.data;
-    assign m_axi_rresp = wally_resp.r.resp;
-    assign m_axi_rlast = wally_resp.r.last;
-    assign m_axi_rvalid = wally_resp.r_valid;
-    assign m_axi_rready = wally_req.r_ready;
-
-    assign PCM = naxriscv.dbg_pc;
-    assign InstrM = 32'b0; // No raw committed instruction output.
-    assign InstrValidM = naxriscv.dbg_retire;
-    assign StallM = 1'b0;
-    assign FlushM = 1'b0;
-    assign TrapM = 1'b0; // Pending trap is not a trap-retirement pulse.
-
   end else begin : gen_cpu_cva6
-
-    // CVA6-only probes.
-    logic        dbg_cva6_amo_req;
-    logic [3:0]  dbg_cva6_amo_op;
-    logic [1:0]  dbg_cva6_amo_size;
-    logic [P.XLEN-1:0] dbg_cva6_amo_addr;
-    logic [P.XLEN-1:0] dbg_cva6_amo_wdata;
-    logic        dbg_cva6_amo_resp_ack;
-    logic [P.XLEN-1:0] dbg_cva6_amo_resp_rdata;
-    logic        dbg_cva6_amo_valid_commit;
-    logic        dbg_cva6_commit_ack;
-    logic        dbg_cva6_commit_drop;
-    logic [P.XLEN-1:0] dbg_cva6_commit_pc;
-    logic        dbg_cva6_exception_valid;
-    logic [P.XLEN-1:0] dbg_cva6_exception_cause;
-    logic [P.XLEN-1:0] dbg_cva6_exception_tval;
-    logic        dbg_cva6_flush_commit;
-    logic [P.XLEN-1:0] dbg_cva6_pc_id_ex;
-    logic [31:0] dbg_cva6_orig_instr_id_issue;
-
-    // debug: AMO/cache progress probes.  These expose the CVA6 AMO status
-    logic [3:0]  dbg_cva6_miss_handler_state;
-    logic        dbg_cva6_cache_busy;
-    logic        dbg_cva6_amo_bypass_req;
-    logic [3:0]  dbg_cva6_amo_bypass_op;
-    logic [1:0]  dbg_cva6_amo_bypass_size;
-    logic [P.XLEN-1:0] dbg_cva6_amo_bypass_addr;
-    logic [P.XLEN-1:0] dbg_cva6_amo_bypass_wdata;
-    logic [7:0]  dbg_cva6_amo_bypass_be;
-    logic        dbg_cva6_amo_bypass_we;
-    logic        dbg_cva6_amo_bypass_gnt;
-    logic        dbg_cva6_amo_bypass_valid;
-    logic [P.XLEN-1:0] dbg_cva6_amo_bypass_rdata;
-    logic        dbg_cva6_bypass_axi_arvalid;
-    logic        dbg_cva6_bypass_axi_arready;
-    logic [P.XLEN-1:0] dbg_cva6_bypass_axi_araddr;
-    logic [2:0]  dbg_cva6_bypass_axi_arsize;
-    logic [3:0]  dbg_cva6_bypass_axi_arid;
-    logic        dbg_cva6_bypass_axi_awvalid;
-    logic [5:0]  dbg_cva6_bypass_axi_awatop;
-    logic        dbg_cva6_bypass_axi_wvalid;
-    logic        dbg_cva6_bypass_axi_bvalid;
-    logic        dbg_cva6_bypass_axi_rvalid;
-    logic        dbg_cva6_bypass_axi_rready;
 
     cvwsoc_cpu_cva6 #(
         .P(P),
+        .debug_t(cpu_debug_t),
         .C(C),
         .AXI_ID_W(AXI_ID_W),
         .axi_req_t(cpu_int_req_t),
         .axi_resp_t(cpu_int_resp_t)
     )  wally (
+        .debug_o(cpu_debug),
         .clk_i, 
         .rst_ni,
         .mtime_i(mtime),
@@ -484,135 +359,39 @@ module cvwsoc_cpu
         .axi_req_o(wally_req),
         .axi_resp_i(wally_resp) );
 
-    // No AHB bus for CVA6
-    assign HSELEXT = 1'b0;
-    assign HADDR =  1'b0;
-    assign HWDATA =  1'b0;
-    assign HWSTRB =  1'b0;
-    assign HWRITE =  1'b0;
-    assign HSIZE =  1'b0;
-    assign HBURST =  1'b0;
-    assign HTRANS =  1'b0;
-    assign HREADY =  1'b0;
-    assign HRDATAEXT = 1'b0;
-    assign HREADYEXT = 1'b0;
-    assign HRESPEXT = 1'b0;
-
-    wire dbg_commit_fire =
-                wally.rvfi_probes[0].instr.commit_ack[0] &&
-                !wally.rvfi_probes[0].instr.commit_drop[0];
-
-    assign InstrValidM = dbg_commit_fire;
-    assign PCM = dbg_commit_fire
-            ? wally.rvfi_probes[0].instr.commit_instr_pc[0]
-            : '0;
-    // No commit-stage raw instruction exists in rvfi_probes.
-    assign InstrM = 32'b0;
-
-    assign dbg_cva6_amo_req =
-        wally.gen_cva6_cores[0].i_core_cva6.amo_req.req;
-    assign dbg_cva6_amo_op =
-        wally.gen_cva6_cores[0].i_core_cva6.amo_req.amo_op;
-    assign dbg_cva6_amo_size =
-        wally.gen_cva6_cores[0].i_core_cva6.amo_req.size;
-    assign dbg_cva6_amo_addr =
-        wally.gen_cva6_cores[0].i_core_cva6.amo_req.operand_a;
-    assign dbg_cva6_amo_wdata =
-        wally.gen_cva6_cores[0].i_core_cva6.amo_req.operand_b;
-    assign dbg_cva6_amo_resp_ack =
-        wally.gen_cva6_cores[0].i_core_cva6.amo_resp.ack;
-    assign dbg_cva6_amo_resp_rdata =
-        wally.gen_cva6_cores[0].i_core_cva6.amo_resp.result;
-    assign dbg_cva6_amo_valid_commit =
-        wally.gen_cva6_cores[0].i_core_cva6.amo_valid_commit;
-    assign dbg_cva6_commit_ack =
-        wally.gen_cva6_cores[0].i_core_cva6.commit_ack_commit_id[0];
-    assign dbg_cva6_commit_drop =
-        wally.gen_cva6_cores[0].i_core_cva6.commit_drop_id_commit[0];
-    assign dbg_cva6_commit_pc =
-        wally.gen_cva6_cores[0].i_core_cva6.commit_instr_id_commit[0].pc;
-    assign dbg_cva6_exception_valid =
-        wally.gen_cva6_cores[0].i_core_cva6.ex_commit.valid;
-    assign dbg_cva6_exception_cause =
-        wally.gen_cva6_cores[0].i_core_cva6.ex_commit.cause;
-    assign dbg_cva6_exception_tval =
-        wally.gen_cva6_cores[0].i_core_cva6.ex_commit.tval;
-    assign dbg_cva6_flush_commit =
-        wally.gen_cva6_cores[0].i_core_cva6.flush_commit;
-    assign dbg_cva6_pc_id_ex =
-        wally.gen_cva6_cores[0].i_core_cva6.pc_id_ex;
-    assign dbg_cva6_orig_instr_id_issue =
-        wally.gen_cva6_cores[0].i_core_cva6.orig_instr_id_issue;
-
-    //FIXME: These are WB cache dependent
-    // assign dbg_cva6_miss_handler_state =
-    //     wally.gen_cva6_cores[0].i_core_cva6.gen_cache_wb.i_cache_subsystem.i_nbdcache.i_miss_handler.state_q;
-    // assign dbg_cva6_cache_busy =
-    //     wally.gen_cva6_cores[0].i_core_cva6.busy_cache_ctrl;
-
-    // assign dbg_cva6_amo_bypass_req =
-    //     wally.gen_cva6_cores[0].i_core_cva6.gen_cache_wb.i_cache_subsystem.i_nbdcache.i_miss_handler.amo_bypass_req.req;
-    // assign dbg_cva6_amo_bypass_op =
-    //     wally.gen_cva6_cores[0].i_core_cva6.gen_cache_wb.i_cache_subsystem.i_nbdcache.i_miss_handler.amo_bypass_req.amo;
-    // assign dbg_cva6_amo_bypass_size =
-    //     wally.gen_cva6_cores[0].i_core_cva6.gen_cache_wb.i_cache_subsystem.i_nbdcache.i_miss_handler.amo_bypass_req.size;
-    // assign dbg_cva6_amo_bypass_addr =
-    //     wally.gen_cva6_cores[0].i_core_cva6.gen_cache_wb.i_cache_subsystem.i_nbdcache.i_miss_handler.amo_bypass_req.addr;
-    // assign dbg_cva6_amo_bypass_wdata =
-    //     wally.gen_cva6_cores[0].i_core_cva6.gen_cache_wb.i_cache_subsystem.i_nbdcache.i_miss_handler.amo_bypass_req.wdata;
-    // assign dbg_cva6_amo_bypass_be =
-    //     wally.gen_cva6_cores[0].i_core_cva6.gen_cache_wb.i_cache_subsystem.i_nbdcache.i_miss_handler.amo_bypass_req.be;
-    // assign dbg_cva6_amo_bypass_we =
-    //     wally.gen_cva6_cores[0].i_core_cva6.gen_cache_wb.i_cache_subsystem.i_nbdcache.i_miss_handler.amo_bypass_req.we;
-    // assign dbg_cva6_amo_bypass_gnt =
-    //     wally.gen_cva6_cores[0].i_core_cva6.gen_cache_wb.i_cache_subsystem.i_nbdcache.i_miss_handler.amo_bypass_rsp.gnt;
-    // assign dbg_cva6_amo_bypass_valid =
-    //     wally.gen_cva6_cores[0].i_core_cva6.gen_cache_wb.i_cache_subsystem.i_nbdcache.i_miss_handler.amo_bypass_rsp.valid;
-    // assign dbg_cva6_amo_bypass_rdata =
-    //     wally.gen_cva6_cores[0].i_core_cva6.gen_cache_wb.i_cache_subsystem.i_nbdcache.i_miss_handler.amo_bypass_rsp.rdata;
-
-    // assign dbg_cva6_bypass_axi_arvalid =
-    //     wally.gen_cva6_cores[0].i_core_cva6.gen_cache_wb.i_cache_subsystem.i_nbdcache.i_miss_handler.i_bypass_axi_adapter.axi_req_o.ar_valid;
-    // assign dbg_cva6_bypass_axi_arready =
-    //     wally.gen_cva6_cores[0].i_core_cva6.gen_cache_wb.i_cache_subsystem.i_nbdcache.i_miss_handler.i_bypass_axi_adapter.axi_resp_i.ar_ready;
-    // assign dbg_cva6_bypass_axi_araddr =
-    //     wally.gen_cva6_cores[0].i_core_cva6.gen_cache_wb.i_cache_subsystem.i_nbdcache.i_miss_handler.i_bypass_axi_adapter.axi_req_o.ar.addr;
-    // assign dbg_cva6_bypass_axi_arsize =
-    //     wally.gen_cva6_cores[0].i_core_cva6.gen_cache_wb.i_cache_subsystem.i_nbdcache.i_miss_handler.i_bypass_axi_adapter.axi_req_o.ar.size;
-    // assign dbg_cva6_bypass_axi_arid =
-    //     wally.gen_cva6_cores[0].i_core_cva6.gen_cache_wb.i_cache_subsystem.i_nbdcache.i_miss_handler.i_bypass_axi_adapter.axi_req_o.ar.id;
-    // assign dbg_cva6_bypass_axi_awvalid =
-    //     wally.gen_cva6_cores[0].i_core_cva6.gen_cache_wb.i_cache_subsystem.i_nbdcache.i_miss_handler.i_bypass_axi_adapter.axi_req_o.aw_valid;
-    // assign dbg_cva6_bypass_axi_awatop =
-    //     wally.gen_cva6_cores[0].i_core_cva6.gen_cache_wb.i_cache_subsystem.i_nbdcache.i_miss_handler.i_bypass_axi_adapter.axi_req_o.aw.atop;
-    // assign dbg_cva6_bypass_axi_wvalid =
-    //     wally.gen_cva6_cores[0].i_core_cva6.gen_cache_wb.i_cache_subsystem.i_nbdcache.i_miss_handler.i_bypass_axi_adapter.axi_req_o.w_valid;
-    // assign dbg_cva6_bypass_axi_bvalid =
-    //     wally.gen_cva6_cores[0].i_core_cva6.gen_cache_wb.i_cache_subsystem.i_nbdcache.i_miss_handler.i_bypass_axi_adapter.axi_resp_i.b_valid;
-    // assign dbg_cva6_bypass_axi_rvalid =
-    //     wally.gen_cva6_cores[0].i_core_cva6.gen_cache_wb.i_cache_subsystem.i_nbdcache.i_miss_handler.i_bypass_axi_adapter.axi_resp_i.r_valid;
-    // assign dbg_cva6_bypass_axi_rready =
-    //     wally.gen_cva6_cores[0].i_core_cva6.gen_cache_wb.i_cache_subsystem.i_nbdcache.i_miss_handler.i_bypass_axi_adapter.axi_req_o.r_ready;
-
   end
 
+  if (!cvwsoc_cpu_is_multicore(C.cpu)) begin : gen_single_core_clint
 
-  cvwsoc_clint #(
-    .P(P),
-    .ATOP_SUPPORT(C.bus.AtopsEnabled),
-    .AXI_ID_W(AXI_ID_W),
-    .SUPPORT_BURSTS(!CLINT_SINGLE_BEAT),
-    .axi_req_t(cpu_int_req_t),
-    .axi_resp_t(cpu_int_resp_t)
-  ) clint (
-    .clk_i,
-    .rst_ni,
-    .slv_req_i(wally_req),
-    .slv_resp_o(wally_resp),
-    .mst_req_o(axi_req_o),
-    .mst_resp_i(axi_resp_i),
-    .mtime_o(mtime),
-    .mtip_o(mtip),
-    .msip_o(msip)
-  );
+    // CDC: PLIC signals.  PULP's sync preserves the two FFs as an ASYNC_REG chain
+    sync #(.STAGES(2)) sync_meip (
+      .clk_i, .rst_ni, .serial_i(meip_i[0]), .serial_o(meip_synced_i));
+    sync #(.STAGES(2)) sync_seip (
+      .clk_i, .rst_ni, .serial_i(seip_i[0]), .serial_o(seip_synced_i));
+    sync #(.STAGES(2)) sync_ext_stall (
+      .clk_i, .rst_ni, .serial_i(external_stall_i), .serial_o(external_stall_synced_i));
+
+    assign manager_req_o = '0;
+    assign dma_resp_o = '0;
+    assign dma_fault_o = 1'b0;
+
+    cvwsoc_clint #(
+      .P(P),
+      .ATOP_SUPPORT(C.bus.AtopsEnabled),
+      .AXI_ID_W(AXI_ID_W),
+      .SUPPORT_BURSTS(!CLINT_SINGLE_BEAT),
+      .axi_req_t(cpu_int_req_t),
+      .axi_resp_t(cpu_int_resp_t)
+    ) clint (
+      .clk_i,
+      .rst_ni,
+      .slv_req_i(wally_req),
+      .slv_resp_o(wally_resp),
+      .mst_req_o(axi_req_o),
+      .mst_resp_i(axi_resp_i),
+      .mtime_o(mtime),
+      .mtip_o(mtip),
+      .msip_o(msip)
+    );
+  end
 endmodule

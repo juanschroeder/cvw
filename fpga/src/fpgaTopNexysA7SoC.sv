@@ -86,6 +86,7 @@ module fpgaTop #(parameter logic RVVI_SYNTH_SUPPORTED = 0) (
                     CutOupPopInpGnt: 1'b1 }
   };
   localparam cvwsoc_cfg_t C = '{
+    NumCores: P.NUM_CORES,
     wally: P,
     cpu: CpuType,
     bus: BusCfg,

@@ -7,6 +7,7 @@ module cvwsoc_clint
   import cvw::*;
 #(
   parameter cvw_t P,
+  parameter int unsigned NumHarts = 1,
   parameter bit ATOP_SUPPORT = 0,
   parameter int unsigned AXI_ID_W = 2,
   parameter bit SUPPORT_BURSTS = 1,
@@ -20,8 +21,8 @@ module cvwsoc_clint
   output axi_req_t mst_req_o,
   input axi_resp_t mst_resp_i,
   output logic [63:0] mtime_o,
-  output logic mtip_o,
-  output logic msip_o
+  output logic [NumHarts-1:0] mtip_o,
+  output logic [NumHarts-1:0] msip_o
 );
   function automatic cvw_t clint_cfg(input cvw_t cfg);
     clint_cfg = cfg;
@@ -34,7 +35,8 @@ module cvwsoc_clint
   typedef logic [AXI_ID_W-1:0] id_t;
   typedef logic [P.AHBW-1:0] data_t;
   typedef logic [P.AHBW/8-1:0] strb_t;
-  typedef logic user_t;
+  localparam int unsigned UserWidth = $bits(slv_req_i.aw.user);
+  typedef logic [UserWidth-1:0] user_t;
   `AXI_TYPEDEF_ALL(clint_axi, addr_t, id_t, data_t, strb_t, user_t)
   `AXI_LITE_TYPEDEF_ALL(clint_lite, addr_t, data_t, strb_t)
   typedef struct packed {
@@ -182,7 +184,7 @@ module cvwsoc_clint
           .AxiAddrWidth    (32),
           .AxiDataWidth    (P.AHBW),
           .AxiIdWidth      (AXI_ID_W),
-          .AxiUserWidth    (1),
+          .AxiUserWidth    (UserWidth),
           .AxiMaxWriteTxns (1),
           .AxiMaxReadTxns  (1),
           .full_req_t      (clint_axi_req_t),
@@ -223,7 +225,10 @@ module cvwsoc_clint
         .apb_resp_i(apb_resp),
         .addr_map_i(CLINT_MAP) );
 
-    clint_apb #(CLINT_P) clint (
+    cvwsoc_clint_apb #(
+      .P(CLINT_P),
+      .NumHarts(NumHarts)
+    ) clint (
       .PCLK(clk_i),
       .PRESETn(rst_ni),
       .PSEL(apb_req[0].psel),

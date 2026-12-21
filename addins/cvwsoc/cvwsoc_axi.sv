@@ -28,93 +28,95 @@ import cvw::*;
 import cvwsoc_pkg::*;
 
 module cvwsoc_axi #(
-    parameter cvwsoc_cfg_t C,
-    parameter int unsigned CPU_AXI_ID_WIDTH = 2,
-    parameter type cpu_axi_req_t  = logic,
-    parameter type cpu_axi_resp_t = logic,
-    parameter type ddr_axi_req_t  = logic,
-    parameter type ddr_axi_resp_t = logic,
-    parameter type ddr_csr_axi_req_t  = logic,
-    parameter type ddr_csr_axi_resp_t = logic,
-    parameter type ahb_axi_req_t = logic,
-    parameter type ahb_axi_resp_t = logic,
-    parameter type wishbone_axi_req_t = logic,
-    parameter type wishbone_axi_resp_t = logic
-  )
-  (
-    input logic         CPUCLK_i,
-    input logic         rgmii_tx125_i,
-    input logic         rgmii_tx125_90_i,
-    input logic         rgmii_ready_i,
-    input logic         clk167_i,
-    input logic         clk200_i,
-    input logic         clk48MHz_raw_i,
-    input logic         audio_clk_i,
-    input logic         cpu_clk_locked_i,
-    input logic         peripheral_reset_i,
-    input logic         peripheral_aresetn_i,
-    input logic         rst_req_i,
-    input logic         resetn_comb_i,
-
-    input  logic          rgmii_clocks_rx,
-    output logic          rgmii_clocks_tx,
-    input  logic          rgmii_int_n,
-    output logic          rgmii_mdc,
-    inout  logic          rgmii_mdio,
-    output logic          rgmii_rst_n,
-    input  logic          rgmii_rx_ctl,
-    input  logic    [3:0] rgmii_rx_data,
-    output logic          rgmii_tx_ctl,
-    output logic    [3:0] rgmii_tx_data,
-
-    // VGA signals
-    output logic        vga_hsync,
-    output logic        vga_vsync,
-    output logic [4:0]  vga_r_5,
-    output logic [5:0]  vga_g_6,
-    output logic [4:0]  vga_b_5,
-    // USB OHCI (2 ports) D+/D- pins
-    inout wire        usb0_dp,
-    inout wire        usb0_dm,
-    inout wire        usb1_dp,
-    inout wire        usb1_dm,
-    // SDHCI card pins
-    output logic      SD_CLK,
-    input  logic      SD_CD_N,
-    inout  wire       SD_CMD,
-    inout  wire [3:0] SD_DAT,
-    // Pmod I2S2 TX pins
-    output logic      i2s_tx_mclk,
-    output logic      i2s_tx_lrck,
-    output logic      i2s_tx_sclk,
-    output logic      i2s_tx_sdout,
-    // Pmod I2S2 RX mclk/lrck/sclk are shared with TX in axis_i2s2
-    output logic      i2s_rx_mclk,
-    output logic      i2s_rx_lrck,
-    output logic      i2s_rx_sclk,
-    input logic       i2s_rx_sdin,
-
-    // CPU/bridge-side AXI master port.
-    input  cpu_axi_req_t  cpu_axi_req_i,
-    output cpu_axi_resp_t cpu_axi_resp_o,
-    // DDR AXI master data and control ports
-    output ddr_axi_req_t  ddr_axi_req_o,
-    input  ddr_axi_resp_t ddr_axi_resp_i,
-    output ddr_csr_axi_req_t  ddr_csr_axi_req_o,
-    input  ddr_csr_axi_resp_t ddr_csr_axi_resp_i,
-    output ahb_axi_req_t       ahb_axi_req_o,
-    input  ahb_axi_resp_t      ahb_axi_resp_i,
-    output wishbone_axi_req_t  wishbone_axi_req_o,
-    input  wishbone_axi_resp_t wishbone_axi_resp_i,
-
-    input logic BUSCLK_i,
-    input logic BUSCORERSTn_i,
-    input logic BUSRSTn_i,
-
-    // BUSCLK interrupt vector for the PLIC: 
-    //      [0]=DMA, [1]=USB, [2]=Ethernet, [3]=SDHCI.
-    output logic [3:0] cpu_axi_irq_o
-  );
+  parameter cvwsoc_cfg_t C,
+  parameter type mc_axi_req_t = logic,
+  parameter type mc_axi_resp_t = logic,
+  parameter int unsigned CPU_AXI_ID_WIDTH = 2,
+  parameter type cpu_axi_req_t = logic,
+  parameter type cpu_axi_resp_t = logic,
+  parameter type ddr_axi_req_t = logic,
+  parameter type ddr_axi_resp_t = logic,
+  parameter type ddr_csr_axi_req_t = logic,
+  parameter type ddr_csr_axi_resp_t = logic,
+  parameter type ahb_axi_req_t = logic,
+  parameter type ahb_axi_resp_t = logic,
+  parameter type wishbone_axi_req_t = logic,
+  parameter type wishbone_axi_resp_t = logic
+) (
+  input  logic                     CPUCLK_i,
+  input  logic                     rgmii_tx125_i,
+  input  logic                     rgmii_tx125_90_i,
+  input  logic                     rgmii_ready_i,
+  input  logic                     clk167_i,
+  input  logic                     clk200_i,
+  input  logic                     clk48MHz_raw_i,
+  input  logic                     audio_clk_i,
+  input  logic                     cpu_clk_locked_i,
+  input  logic                     peripheral_reset_i,
+  input  logic                     peripheral_aresetn_i,
+  input  logic                     rst_req_i,
+  input  logic                     resetn_comb_i,
+  input  logic                     rgmii_clocks_rx,
+  output logic                     rgmii_clocks_tx,
+  input  logic                     rgmii_int_n,
+  output logic                     rgmii_mdc,
+  inout  logic                     rgmii_mdio,
+  output logic                     rgmii_rst_n,
+  input  logic                     rgmii_rx_ctl,
+  input  logic               [3:0] rgmii_rx_data,
+  output logic                     rgmii_tx_ctl,
+  output logic               [3:0] rgmii_tx_data,
+  // VGA signals
+  output logic                     vga_hsync,
+  output logic                     vga_vsync,
+  output logic               [4:0] vga_r_5,
+  output logic               [5:0] vga_g_6,
+  output logic               [4:0] vga_b_5,
+  // USB OHCI (2 ports) D+/D- pins
+  inout  wire                      usb0_dp,
+  inout  wire                      usb0_dm,
+  inout  wire                      usb1_dp,
+  inout  wire                      usb1_dm,
+  // SDHCI card pins
+  output logic                     SD_CLK,
+  input  logic                     SD_CD_N,
+  inout  wire                      SD_CMD,
+  inout  wire                [3:0] SD_DAT,
+  // Pmod I2S2 TX pins
+  output logic                     i2s_tx_mclk,
+  output logic                     i2s_tx_lrck,
+  output logic                     i2s_tx_sclk,
+  output logic                     i2s_tx_sdout,
+  // Pmod I2S2 RX mclk/lrck/sclk are shared with TX in axis_i2s2
+  output logic                     i2s_rx_mclk,
+  output logic                     i2s_rx_lrck,
+  output logic                     i2s_rx_sclk,
+  input  logic                     i2s_rx_sdin,
+  // Full-ID CPU-cluster manager; DDR exits directly, MMIO enters the SoC fabric.
+  input  mc_axi_req_t              mc_manager_req_i = '0,
+  output mc_axi_resp_t             mc_manager_resp_o,
+  // Shared coherent DDR ingress for every bus DMA master; source IDs stay intact.
+  output ddr_axi_req_t             mc_dma_req_o,
+  input  ddr_axi_resp_t            mc_dma_resp_i = '0,
+  // CPU/bridge-side AXI master port.
+  input  cpu_axi_req_t             cpu_axi_req_i,
+  output cpu_axi_resp_t            cpu_axi_resp_o,
+  // DDR AXI master data and control ports
+  output ddr_axi_req_t             ddr_axi_req_o,
+  input  ddr_axi_resp_t            ddr_axi_resp_i,
+  output ddr_csr_axi_req_t         ddr_csr_axi_req_o,
+  input  ddr_csr_axi_resp_t        ddr_csr_axi_resp_i,
+  output ahb_axi_req_t             ahb_axi_req_o,
+  input  ahb_axi_resp_t            ahb_axi_resp_i,
+  output wishbone_axi_req_t        wishbone_axi_req_o,
+  input  wishbone_axi_resp_t       wishbone_axi_resp_i,
+  input  logic                     BUSCLK_i,
+  input  logic                     BUSCORERSTn_i,
+  input  logic                     BUSRSTn_i,
+  // BUSCLK interrupt vector for the PLIC:
+  //      [0]=DMA, [1]=USB, [2]=Ethernet, [3]=SDHCI.
+  output logic               [3:0] cpu_axi_irq_o
+);
 
   // P remains a local alias to preserve the existing logical-SoC uses below.
   localparam cvw_t P = C.wally;
@@ -258,7 +260,8 @@ module cvwsoc_axi #(
   typedef logic [DATA_W-1:0] axi_data_t;
   typedef logic [STRB_W-1:0] axi_strb_t;
 
-  typedef logic user_t; // unused user, tie-off to 0
+  localparam int unsigned USER_W = cvwsoc_axi_user_width(P);
+  typedef logic [USER_W-1:0] user_t;
 
   // Slave-port channel/req/resp types (initiators)
   `AXI_TYPEDEF_AW_CHAN_T(slv_aw_t, axi_addr_t, slv_id_t, user_t)
@@ -323,56 +326,243 @@ module cvwsoc_axi #(
   // DDR initiators share one atomics adapter and one optional LLC.
   mst_req_t ddr_mem_req;
   mst_resp_t ddr_mem_resp;
-  // ATOPS: This is added to support ATOPs. 
-  if (!C.bus.AtopsEnabled) begin
-    // DDR master port (external)
-    assign ddr_mem_req = mst_req[CB_M_DDR];
-    assign mst_resp[CB_M_DDR] = ddr_mem_resp;
+  if (cvwsoc_cpu_is_multicore(C.cpu)) begin : gen_multicore
+    // All external DDR masters enter the cluster through the old DDR xbar target.
+    // CCU DDR output goes directly to atomics/LLC, never back into that target.
+    // Pinned CCU: four original ID bits, two subordinate bits, one engine bit.
+    localparam int unsigned MC_ID_W = 4 + $clog2(C.NumCores + 1) + 1;
+    typedef logic [MC_ID_W-1:0] mc_id_t;
+    `AXI_TYPEDEF_ALL(mem, axi_addr_t, mc_id_t, axi_data_t, axi_strb_t, user_t)
+    mem_req_t mc_req, atomic_req, atomic_cut_req, mc_mmio_req;
+    mem_resp_t mc_resp, atomic_resp, atomic_cut_resp, mc_mmio_resp;
+    slv_req_t mc_mmio_bus_req;
+    slv_resp_t mc_mmio_bus_resp;
+    mem_req_t [1:0] mc_route_req;
+    mem_resp_t [1:0] mc_route_resp;
+    assign mc_req = mc_manager_req_i;
+    assign mc_manager_resp_o = mc_resp;
+    assign mc_dma_req_o = mst_req[CB_M_DDR];
+    assign mst_resp[CB_M_DDR] = mc_dma_resp_i;
 
-  end else begin
-    axi_riscv_atomics_structs #(
-        .AxiAddrWidth     ( ADDR_W       ),
-        .AxiDataWidth     ( DATA_W       ),
-        .AxiIdWidth       ( MST_ID_W     ),
-        .AxiUserWidth     ( 1            ),
-
-        .AxiMaxReadTxns   ( C.bus.ddr_atomics.MaxReadTxns  ),
-        .AxiMaxWriteTxns  ( C.bus.ddr_atomics.MaxWriteTxns ),
-
-        .AxiUserAsId      ( 1'b1         ),
-        .AxiUserIdMsb     ( 0            ),
-        .AxiUserIdLsb     ( 0            ),
-
-        .RiscvWordWidth   ( P.XLEN       ),
-        .NAxiCuts         ( C.bus.ddr_atomics.NumCuts ),
-        .FullBandwidth    ( C.bus.ddr_atomics.FullBandwidth ),
-        .CutOupPopInpGnt  ( C.bus.ddr_atomics.CutOupPopInpGnt ),
-
-        .axi_req_t        ( mst_req_t    ),
-        .axi_rsp_t        ( mst_resp_t   )
-    ) i_ddr_atomics (
-        .clk_i            (BUSCLK),
-        .rst_ni           (BUSRSTn),
-
-        .axi_slv_req_i    (mst_req[CB_M_DDR]),
-        .axi_slv_rsp_o    (mst_resp[CB_M_DDR]),
-
-        .axi_mst_req_o    (ddr_mem_req),
-        .axi_mst_rsp_i    (ddr_mem_resp)
+    wire mc_aw_ddr = {32'b0,mc_req.aw.addr} >= P.EXT_MEM_BASE &&
+                          {32'b0,mc_req.aw.addr} <= P.EXT_MEM_BASE+P.EXT_MEM_RANGE;
+    wire mc_ar_ddr = {32'b0,mc_req.ar.addr} >= P.EXT_MEM_BASE &&
+                          {32'b0,mc_req.ar.addr} <= P.EXT_MEM_BASE+P.EXT_MEM_RANGE;
+    axi_demux #(
+      .AxiIdWidth(MC_ID_W),
+      .AxiLookBits(MC_ID_W),
+      .AtopSupport(1),
+      .NoMstPorts(2),
+      .MaxTrans(16),
+      .aw_chan_t(mem_aw_chan_t),
+      .w_chan_t(mem_w_chan_t),
+      .b_chan_t(mem_b_chan_t),
+      .ar_chan_t(mem_ar_chan_t),
+      .r_chan_t(mem_r_chan_t),
+      .axi_req_t(mem_req_t),
+      .axi_resp_t(mem_resp_t)
+    ) mc_route (
+      .clk_i(BUSCLK),
+      .rst_ni(BUSRSTn),
+      .test_i(1'b0),
+      .slv_req_i(mc_req),
+      .slv_resp_o(mc_resp),
+      .slv_aw_select_i(mc_aw_ddr),
+      .slv_ar_select_i(mc_ar_ddr),
+      .mst_reqs_o(mc_route_req),
+      .mst_resps_i(mc_route_resp)
     );
 
-    // Atomics finish against the cached data before the LLC.
+    axi_riscv_atomics_structs #(
+      .AxiAddrWidth(32),
+      .AxiDataWidth(64),
+      .AxiIdWidth(MC_ID_W),
+      .AxiUserWidth(USER_W),
+      .AxiMaxReadTxns(C.bus.ddr_atomics.MaxReadTxns),
+      .AxiMaxWriteTxns(C.bus.ddr_atomics.MaxWriteTxns),
+      // Cheshire 561d26209085e82767479061980a5f667a4c42a9,
+      // hw/cheshire_soc.sv and hw/cheshire_pkg.sv: compact USER requester IDs
+      // keep routing/engine bits out of the LR/SC table. Here USER[USER_W-1:1] identifies
+      // each hart or shared DMA owner NumCores; [0] retains the existing USER semantics.
+      // Owners stay stable through the bridge/CCU/CDC; transaction IDs still
+      // carry ordering and return routing unchanged (DC: two owner bits; QC: three).
+      .AxiUserAsId(1),
+      .AxiUserIdMsb(USER_W - 1),
+      .AxiUserIdLsb(1),
+      .RiscvWordWidth(P.XLEN),
+      .NAxiCuts(C.bus.ddr_atomics.NumCuts),
+      .FullBandwidth(C.bus.ddr_atomics.FullBandwidth),
+      .CutOupPopInpGnt(C.bus.ddr_atomics.CutOupPopInpGnt),
+      .axi_req_t(mem_req_t),
+      .axi_rsp_t(mem_resp_t)
+    ) mc_atomics (
+      .clk_i(BUSCLK),
+      .rst_ni(BUSRSTn),
+      .axi_slv_req_i(mc_route_req[1]),
+      .axi_slv_rsp_o(mc_route_resp[1]),
+      .axi_mst_req_o(atomic_req),
+      .axi_mst_rsp_i(atomic_resp)
+    );
+
+    // Synthesis exposed the reservation/AMO logic through to remap counters.
+    // Register that boundary without changing reservation identities.
+    axi_cut #(
+      .aw_chan_t (mem_aw_chan_t),
+      .w_chan_t  (mem_w_chan_t),
+      .b_chan_t  (mem_b_chan_t),
+      .ar_chan_t (mem_ar_chan_t),
+      .r_chan_t  (mem_r_chan_t),
+      .axi_req_t (mem_req_t),
+      .axi_resp_t(mem_resp_t)
+    ) mc_ddr_cut (
+      .clk_i(BUSCLK),
+      .rst_ni(BUSRSTn),
+      .slv_req_i(atomic_req),
+      .slv_resp_o(atomic_resp),
+      .mst_req_o(atomic_cut_req),
+      .mst_resp_i(atomic_cut_resp)
+    );
+
+    // Remap the full incoming IDs into the available output slots; backpressure
+    // new IDs when full instead of instantiating a serializer per output ID.
+    axi_iw_converter #(
+      .AxiSlvPortIdWidth(MC_ID_W),
+      .AxiMstPortIdWidth(MST_ID_W),
+      .AxiSlvPortMaxUniqIds(2 ** MST_ID_W),
+      .AxiSlvPortMaxTxnsPerId(8),
+      .AxiAddrWidth(32),
+      .AxiDataWidth(64),
+      .AxiUserWidth(USER_W),
+      .slv_req_t(mem_req_t),
+      .slv_resp_t(mem_resp_t),
+      .mst_req_t(mst_req_t),
+      .mst_resp_t(mst_resp_t)
+    ) mc_ddr_ids (
+      .clk_i(BUSCLK),
+      .rst_ni(BUSRSTn),
+      .slv_req_i(atomic_cut_req),
+      .slv_resp_o(atomic_cut_resp),
+      .mst_req_o(ddr_mem_req),
+      .mst_resp_i(ddr_mem_resp)
+    );
+
+    // Break the measured MMIO serializer-to-demux READY path at the bus clock.
+    axi_cut #(
+      .aw_chan_t (mem_aw_chan_t),
+      .w_chan_t  (mem_w_chan_t),
+      .b_chan_t  (mem_b_chan_t),
+      .ar_chan_t (mem_ar_chan_t),
+      .r_chan_t  (mem_r_chan_t),
+      .axi_req_t (mem_req_t),
+      .axi_resp_t(mem_resp_t)
+    ) mc_mmio_cut (
+      .clk_i(BUSCLK),
+      .rst_ni(BUSRSTn),
+      .slv_req_i(mc_route_req[0]),
+      .slv_resp_o(mc_route_resp[0]),
+      .mst_req_o(mc_mmio_req),
+      .mst_resp_i(mc_mmio_resp)
+    );
+
+    axi_iw_converter #(
+      .AxiSlvPortIdWidth(MC_ID_W),
+      .AxiMstPortIdWidth(SLV_ID_W),
+      .AxiSlvPortMaxUniqIds(2 ** SLV_ID_W),
+      .AxiSlvPortMaxTxnsPerId(2),
+      .AxiAddrWidth(32),
+      .AxiDataWidth(64),
+      .AxiUserWidth(USER_W),
+      .slv_req_t(mem_req_t),
+      .slv_resp_t(mem_resp_t),
+      .mst_req_t(slv_req_t),
+      .mst_resp_t(slv_resp_t)
+    ) mc_mmio_ids (
+      .clk_i(BUSCLK),
+      .rst_ni(BUSRSTn),
+      .slv_req_i(mc_mmio_req),
+      .slv_resp_o(mc_mmio_resp),
+      .mst_req_o(mc_mmio_bus_req),
+      .mst_resp_i(mc_mmio_bus_resp)
+    );
+
+    // Also cut the measured downstream B/R response path back into ID tracking.
+    axi_cut #(
+      .aw_chan_t (slv_aw_t),
+      .w_chan_t  (axi_w_t),
+      .b_chan_t  (slv_b_t),
+      .ar_chan_t (slv_ar_t),
+      .r_chan_t  (slv_r_t),
+      .axi_req_t (slv_req_t),
+      .axi_resp_t(slv_resp_t)
+    ) mc_mmio_bus_cut (
+      .clk_i(BUSCLK),
+      .rst_ni(BUSRSTn),
+      .slv_req_i(mc_mmio_bus_req),
+      .slv_resp_o(mc_mmio_bus_resp),
+      .mst_req_o(cpu_bus_req),
+      .mst_resp_i(cpu_bus_rsp)
+    );
+  end else begin : gen_noncoherent_atomics
+    // ATOPS: This is added to support ATOPs.
+    if (!C.bus.AtopsEnabled) begin
+      // DDR master port (external)
+      assign ddr_mem_req = mst_req[CB_M_DDR];
+      assign mst_resp[CB_M_DDR] = ddr_mem_resp;
+
+    end else begin
+      axi_riscv_atomics_structs #(
+          .AxiAddrWidth     ( ADDR_W       ),
+          .AxiDataWidth     ( DATA_W       ),
+          .AxiIdWidth       ( MST_ID_W     ),
+          .AxiUserWidth     ( 1            ),
+
+          .AxiMaxReadTxns   ( C.bus.ddr_atomics.MaxReadTxns  ),
+          .AxiMaxWriteTxns  ( C.bus.ddr_atomics.MaxWriteTxns ),
+
+          // Legacy single-core reservation identity is USER[0], independent
+          // of transaction IDs used for ordering and response routing. A
+          // multicore USER mapping needs distinct, stable hart/DMA identities.
+          .AxiUserAsId      ( 1'b1         ),
+          .AxiUserIdMsb     ( 0            ),
+          .AxiUserIdLsb     ( 0            ),
+
+          .RiscvWordWidth   ( P.XLEN       ),
+          .NAxiCuts         ( C.bus.ddr_atomics.NumCuts ),
+          .FullBandwidth    ( C.bus.ddr_atomics.FullBandwidth ),
+          .CutOupPopInpGnt  ( C.bus.ddr_atomics.CutOupPopInpGnt ),
+
+          .axi_req_t        ( mst_req_t    ),
+          .axi_rsp_t        ( mst_resp_t   )
+      ) i_ddr_atomics (
+          .clk_i            (BUSCLK),
+          .rst_ni           (BUSRSTn),
+
+          .axi_slv_req_i    (mst_req[CB_M_DDR]),
+          .axi_slv_rsp_o    (mst_resp[CB_M_DDR]),
+
+          .axi_mst_req_o    (ddr_mem_req),
+          .axi_mst_rsp_i    (ddr_mem_resp)
+      );
+
+      // Atomics finish against the cached data before the LLC.
+
+    end
 
   end
 
   if (P.LLC_SUPPORTED) begin : gen_llc
     cvwsoc_llc #(
-      .P(P), .AxiIdWidth(MST_ID_W),
-      .axi_req_t(mst_req_t), .axi_resp_t(mst_resp_t)
+      .P(P),
+      .AxiIdWidth(MST_ID_W),
+      .axi_req_t(mst_req_t),
+      .axi_resp_t(mst_resp_t)
     ) i_llc (
-      .clk_i(BUSCLK), .rst_ni(BUSRSTn),
-      .slv_req_i(ddr_mem_req), .slv_resp_o(ddr_mem_resp),
-      .mst_req_o(ddr_axi_req_o), .mst_resp_i(ddr_axi_resp_i)
+      .clk_i(BUSCLK),
+      .rst_ni(BUSRSTn),
+      .slv_req_i(ddr_mem_req),
+      .slv_resp_o(ddr_mem_resp),
+      .mst_req_o(ddr_axi_req_o),
+      .mst_resp_i(ddr_axi_resp_i)
     );
   end else begin : gen_no_llc
     assign ddr_axi_req_o = ddr_mem_req;
@@ -434,8 +624,8 @@ module cvwsoc_axi #(
     end
   end
 
-  localparam int unsigned AXI_USER_W = 1;
-  typedef logic [AXI_USER_W-1:0] axi_user_t; //what is this for?
+  localparam int unsigned AXI_USER_W = USER_W;
+  typedef logic [AXI_USER_W-1:0] axi_user_t;
 
   // Channel typedefs (PULP macros)
   `AXI_TYPEDEF_AW_CHAN_T(aw_chan_t, axi_addr_t, mst_id_t, axi_user_t)
@@ -452,154 +642,163 @@ module cvwsoc_axi #(
   `AXI_LITE_TYPEDEF_ALL_CT(usb_axil, usb_axil_req_t, usb_axil_rsp_t, axi_addr_t, axil32_data_t, axil32_strb_t)
 
 
-  if (!C.bus.CpuBusAsync) begin : gen_cpu_cut
-    axi_cut #(
-      .aw_chan_t  (slv_aw_t),
-      .w_chan_t   (axi_w_t),
-      .b_chan_t   (slv_b_t),
-      .ar_chan_t  (slv_ar_t),
-      .r_chan_t   (slv_r_t),
-      .axi_req_t  (slv_req_t),
-      .axi_resp_t (slv_resp_t)
-    ) mmio_cut (
-      .clk_i       (CPUCLK),
-      .rst_ni      (peripheral_aresetn),
-      .slv_req_i   (cpu_axi_req_i),
-      .slv_resp_o  (cpu_axi_resp_o),
-      .mst_req_o   (cpu_bus_req),
-      .mst_resp_i  (cpu_bus_rsp)
-    );
-  end else if (P.XILINX_CDC_SUPPORTED) begin : gen_xilinx_cdc
-    logic [MST_ID_W-1:0] m_axi_bid, m_axi_rid;
-    logic [MST_ID_W-1:0] cpu_m_axi_awid, cpu_m_axi_arid;
+  if (cvwsoc_cpu_is_multicore(C.cpu)) begin : gen_mc_cpu_port
+    assign cpu_axi_resp_o='0;
 
-    assign cpu_axi_resp_o.b.id = m_axi_bid[SLV_ID_W-1:0];
-    assign cpu_axi_resp_o.b.user = '0;
-    assign cpu_axi_resp_o.r.id = m_axi_rid[SLV_ID_W-1:0];
-    assign cpu_axi_resp_o.r.user = '0;
-    assign cpu_bus_req.aw.id = cpu_m_axi_awid[SLV_ID_W-1:0];
-    assign cpu_bus_req.aw.atop = '0;
-    assign cpu_bus_req.aw.user = '0;
-    assign cpu_bus_req.w.user = '0;
-    assign cpu_bus_req.ar.id = cpu_m_axi_arid[SLV_ID_W-1:0];
-    assign cpu_bus_req.ar.user = '0;
+  end else begin : gen_noncoherent_cpu_port
 
-    // AXI Clock Converter
-    clkconverter clkconverter
-      (.s_axi_aclk(CPUCLK),
-       .s_axi_aresetn(peripheral_aresetn),
-       .s_axi_awid({{(MST_ID_W-SLV_ID_W){1'b0}}, cpu_axi_req_i.aw.id}),
-       .s_axi_awlen(cpu_axi_req_i.aw.len),
-       .s_axi_awsize(cpu_axi_req_i.aw.size),
-       .s_axi_awburst(cpu_axi_req_i.aw.burst),
-       .s_axi_awcache(cpu_axi_req_i.aw.cache),
-       .s_axi_awaddr(cpu_axi_req_i.aw.addr),
-       .s_axi_awprot(cpu_axi_req_i.aw.prot),
-       .s_axi_awregion(4'b0), // bridge does not provide these
-       .s_axi_awqos(4'b0),    // bridge does not provide these
-       .s_axi_awvalid(cpu_axi_req_i.aw_valid),
-       .s_axi_awready(cpu_axi_resp_o.aw_ready),
-       .s_axi_awlock(cpu_axi_req_i.aw.lock),
-       .s_axi_wdata(cpu_axi_req_i.w.data),
-       .s_axi_wstrb(cpu_axi_req_i.w.strb),
-       .s_axi_wlast(cpu_axi_req_i.w.last),
-       .s_axi_wvalid(cpu_axi_req_i.w_valid),
-       .s_axi_wready(cpu_axi_resp_o.w_ready),
-       .s_axi_bid(m_axi_bid),
-       .s_axi_bresp(cpu_axi_resp_o.b.resp),
-       .s_axi_bvalid(cpu_axi_resp_o.b_valid),
-       .s_axi_bready(cpu_axi_req_i.b_ready),
-       .s_axi_arid({{(MST_ID_W-SLV_ID_W){1'b0}}, cpu_axi_req_i.ar.id}),
-       .s_axi_arlen(cpu_axi_req_i.ar.len),
-       .s_axi_arsize(cpu_axi_req_i.ar.size),
-       .s_axi_arburst(cpu_axi_req_i.ar.burst),
-       .s_axi_arprot(cpu_axi_req_i.ar.prot),
-       .s_axi_arregion(4'b0), // bridge does not provide these
-       .s_axi_arqos(4'b0),    // bridge does not provide these
-       .s_axi_arcache(cpu_axi_req_i.ar.cache),
-       .s_axi_arvalid(cpu_axi_req_i.ar_valid),
-       .s_axi_araddr(cpu_axi_req_i.ar.addr),
-       .s_axi_arlock(cpu_axi_req_i.ar.lock),
-       .s_axi_arready(cpu_axi_resp_o.ar_ready),
-       .s_axi_rid(m_axi_rid),
-       .s_axi_rdata(cpu_axi_resp_o.r.data),
-       .s_axi_rresp(cpu_axi_resp_o.r.resp),
-       .s_axi_rvalid(cpu_axi_resp_o.r_valid),
-       .s_axi_rlast(cpu_axi_resp_o.r.last),
-       .s_axi_rready(cpu_axi_req_i.r_ready),
+    assign mc_manager_resp_o = '0;
+    assign mc_dma_req_o = '0;
+    if (!C.bus.CpuBusAsync) begin : gen_cpu_cut
+      axi_cut #(
+        .aw_chan_t  (slv_aw_t),
+        .w_chan_t   (axi_w_t),
+        .b_chan_t   (slv_b_t),
+        .ar_chan_t  (slv_ar_t),
+        .r_chan_t   (slv_r_t),
+        .axi_req_t  (slv_req_t),
+        .axi_resp_t (slv_resp_t)
+      ) mmio_cut (
+        .clk_i       (CPUCLK),
+        .rst_ni      (peripheral_aresetn),
+        .slv_req_i   (cpu_axi_req_i),
+        .slv_resp_o  (cpu_axi_resp_o),
+        .mst_req_o   (cpu_bus_req),
+        .mst_resp_i  (cpu_bus_rsp)
+      );
+    end else if (P.XILINX_CDC_SUPPORTED) begin : gen_xilinx_cdc
+      logic [MST_ID_W-1:0] m_axi_bid, m_axi_rid;
+      logic [MST_ID_W-1:0] cpu_m_axi_awid, cpu_m_axi_arid;
 
-       .m_axi_aclk(BUSCLK),
-       .m_axi_aresetn(BUSCORERSTn),
-       .m_axi_awid(cpu_m_axi_awid),
-       .m_axi_awlen(cpu_bus_req.aw.len),
-       .m_axi_awsize(cpu_bus_req.aw.size),
-       .m_axi_awburst(cpu_bus_req.aw.burst),
-       .m_axi_awcache(cpu_bus_req.aw.cache),
-       .m_axi_awaddr(cpu_bus_req.aw.addr),
-       .m_axi_awprot(cpu_bus_req.aw.prot),
-       .m_axi_awregion(cpu_bus_req.aw.region),
-       .m_axi_awqos(cpu_bus_req.aw.qos),
-       .m_axi_awvalid(cpu_bus_req.aw_valid),
-       .m_axi_awready(cpu_bus_rsp.aw_ready),
-       .m_axi_awlock(cpu_bus_req.aw.lock),
-       .m_axi_wdata(cpu_bus_req.w.data),
-       .m_axi_wstrb(cpu_bus_req.w.strb),
-       .m_axi_wlast(cpu_bus_req.w.last),
-       .m_axi_wvalid(cpu_bus_req.w_valid),
-       .m_axi_wready(cpu_bus_rsp.w_ready),
-       .m_axi_bid({{(MST_ID_W-SLV_ID_W){1'b0}}, cpu_bus_rsp.b.id}),
-       .m_axi_bresp(cpu_bus_rsp.b.resp),
-       .m_axi_bvalid(cpu_bus_rsp.b_valid),
-       .m_axi_bready(cpu_bus_req.b_ready),
-       .m_axi_arid(cpu_m_axi_arid),
-       .m_axi_arlen(cpu_bus_req.ar.len),
-       .m_axi_arsize(cpu_bus_req.ar.size),
-       .m_axi_arburst(cpu_bus_req.ar.burst),
-       .m_axi_arprot(cpu_bus_req.ar.prot),
-       .m_axi_arregion(cpu_bus_req.ar.region),
-       .m_axi_arqos(cpu_bus_req.ar.qos),
-       .m_axi_arcache(cpu_bus_req.ar.cache),
-       .m_axi_arvalid(cpu_bus_req.ar_valid),
-       .m_axi_araddr(cpu_bus_req.ar.addr),
-       .m_axi_arlock(cpu_bus_req.ar.lock),
-       .m_axi_arready(cpu_bus_rsp.ar_ready),
-       .m_axi_rid({{(MST_ID_W-SLV_ID_W){1'b0}}, cpu_bus_rsp.r.id}),
-       .m_axi_rdata(cpu_bus_rsp.r.data),
-       .m_axi_rresp(cpu_bus_rsp.r.resp),
-       .m_axi_rvalid(cpu_bus_rsp.r_valid),
-       .m_axi_rlast(cpu_bus_rsp.r.last),
-       .m_axi_rready(cpu_bus_req.r_ready));
-  end else begin : gen_pulp_cdc
+      assign cpu_axi_resp_o.b.id = m_axi_bid[SLV_ID_W-1:0];
+      assign cpu_axi_resp_o.b.user = '0;
+      assign cpu_axi_resp_o.r.id = m_axi_rid[SLV_ID_W-1:0];
+      assign cpu_axi_resp_o.r.user = '0;
+      assign cpu_bus_req.aw.id = cpu_m_axi_awid[SLV_ID_W-1:0];
+      assign cpu_bus_req.aw.atop = '0;
+      assign cpu_bus_req.aw.user = '0;
+      assign cpu_bus_req.w.user = '0;
+      assign cpu_bus_req.ar.id = cpu_m_axi_arid[SLV_ID_W-1:0];
+      assign cpu_bus_req.ar.user = '0;
 
-    // Bundles in each clock domain
-    slv_req_t  cpu_req;
-    slv_resp_t cpu_resp;
+      // AXI Clock Converter
+      clkconverter clkconverter
+        (.s_axi_aclk(CPUCLK),
+         .s_axi_aresetn(peripheral_aresetn),
+         .s_axi_awid({{(MST_ID_W-SLV_ID_W){1'b0}}, cpu_axi_req_i.aw.id}),
+         .s_axi_awlen(cpu_axi_req_i.aw.len),
+         .s_axi_awsize(cpu_axi_req_i.aw.size),
+         .s_axi_awburst(cpu_axi_req_i.aw.burst),
+         .s_axi_awcache(cpu_axi_req_i.aw.cache),
+         .s_axi_awaddr(cpu_axi_req_i.aw.addr),
+         .s_axi_awprot(cpu_axi_req_i.aw.prot),
+         .s_axi_awregion(4'b0), // bridge does not provide these
+         .s_axi_awqos(4'b0),    // bridge does not provide these
+         .s_axi_awvalid(cpu_axi_req_i.aw_valid),
+         .s_axi_awready(cpu_axi_resp_o.aw_ready),
+         .s_axi_awlock(cpu_axi_req_i.aw.lock),
+         .s_axi_wdata(cpu_axi_req_i.w.data),
+         .s_axi_wstrb(cpu_axi_req_i.w.strb),
+         .s_axi_wlast(cpu_axi_req_i.w.last),
+         .s_axi_wvalid(cpu_axi_req_i.w_valid),
+         .s_axi_wready(cpu_axi_resp_o.w_ready),
+         .s_axi_bid(m_axi_bid),
+         .s_axi_bresp(cpu_axi_resp_o.b.resp),
+         .s_axi_bvalid(cpu_axi_resp_o.b_valid),
+         .s_axi_bready(cpu_axi_req_i.b_ready),
+         .s_axi_arid({{(MST_ID_W-SLV_ID_W){1'b0}}, cpu_axi_req_i.ar.id}),
+         .s_axi_arlen(cpu_axi_req_i.ar.len),
+         .s_axi_arsize(cpu_axi_req_i.ar.size),
+         .s_axi_arburst(cpu_axi_req_i.ar.burst),
+         .s_axi_arprot(cpu_axi_req_i.ar.prot),
+         .s_axi_arregion(4'b0), // bridge does not provide these
+         .s_axi_arqos(4'b0),    // bridge does not provide these
+         .s_axi_arcache(cpu_axi_req_i.ar.cache),
+         .s_axi_arvalid(cpu_axi_req_i.ar_valid),
+         .s_axi_araddr(cpu_axi_req_i.ar.addr),
+         .s_axi_arlock(cpu_axi_req_i.ar.lock),
+         .s_axi_arready(cpu_axi_resp_o.ar_ready),
+         .s_axi_rid(m_axi_rid),
+         .s_axi_rdata(cpu_axi_resp_o.r.data),
+         .s_axi_rresp(cpu_axi_resp_o.r.resp),
+         .s_axi_rvalid(cpu_axi_resp_o.r_valid),
+         .s_axi_rlast(cpu_axi_resp_o.r.last),
+         .s_axi_rready(cpu_axi_req_i.r_ready),
 
-    assign cpu_req = cpu_axi_req_i;
-    assign cpu_axi_resp_o = cpu_resp;
+         .m_axi_aclk(BUSCLK),
+         .m_axi_aresetn(BUSCORERSTn),
+         .m_axi_awid(cpu_m_axi_awid),
+         .m_axi_awlen(cpu_bus_req.aw.len),
+         .m_axi_awsize(cpu_bus_req.aw.size),
+         .m_axi_awburst(cpu_bus_req.aw.burst),
+         .m_axi_awcache(cpu_bus_req.aw.cache),
+         .m_axi_awaddr(cpu_bus_req.aw.addr),
+         .m_axi_awprot(cpu_bus_req.aw.prot),
+         .m_axi_awregion(cpu_bus_req.aw.region),
+         .m_axi_awqos(cpu_bus_req.aw.qos),
+         .m_axi_awvalid(cpu_bus_req.aw_valid),
+         .m_axi_awready(cpu_bus_rsp.aw_ready),
+         .m_axi_awlock(cpu_bus_req.aw.lock),
+         .m_axi_wdata(cpu_bus_req.w.data),
+         .m_axi_wstrb(cpu_bus_req.w.strb),
+         .m_axi_wlast(cpu_bus_req.w.last),
+         .m_axi_wvalid(cpu_bus_req.w_valid),
+         .m_axi_wready(cpu_bus_rsp.w_ready),
+         .m_axi_bid({{(MST_ID_W-SLV_ID_W){1'b0}}, cpu_bus_rsp.b.id}),
+         .m_axi_bresp(cpu_bus_rsp.b.resp),
+         .m_axi_bvalid(cpu_bus_rsp.b_valid),
+         .m_axi_bready(cpu_bus_req.b_ready),
+         .m_axi_arid(cpu_m_axi_arid),
+         .m_axi_arlen(cpu_bus_req.ar.len),
+         .m_axi_arsize(cpu_bus_req.ar.size),
+         .m_axi_arburst(cpu_bus_req.ar.burst),
+         .m_axi_arprot(cpu_bus_req.ar.prot),
+         .m_axi_arregion(cpu_bus_req.ar.region),
+         .m_axi_arqos(cpu_bus_req.ar.qos),
+         .m_axi_arcache(cpu_bus_req.ar.cache),
+         .m_axi_arvalid(cpu_bus_req.ar_valid),
+         .m_axi_araddr(cpu_bus_req.ar.addr),
+         .m_axi_arlock(cpu_bus_req.ar.lock),
+         .m_axi_arready(cpu_bus_rsp.ar_ready),
+         .m_axi_rid({{(MST_ID_W-SLV_ID_W){1'b0}}, cpu_bus_rsp.r.id}),
+         .m_axi_rdata(cpu_bus_rsp.r.data),
+         .m_axi_rresp(cpu_bus_rsp.r.resp),
+         .m_axi_rvalid(cpu_bus_rsp.r_valid),
+         .m_axi_rlast(cpu_bus_rsp.r.last),
+         .m_axi_rready(cpu_bus_req.r_ready));
+    end else begin : gen_pulp_cdc
 
-    axi_cdc #(
-        .aw_chan_t ( slv_aw_t   ),
-        .w_chan_t  ( axi_w_t    ),
-        .b_chan_t  ( slv_b_t    ),
-        .ar_chan_t ( slv_ar_t   ),
-        .r_chan_t  ( slv_r_t    ),
-        .axi_req_t ( slv_req_t  ),
-        .axi_resp_t( slv_resp_t ),
-        .LogDepth  ( 2           ), // FIFO depth = 2**LogDepth; tune if needed
-        .SyncStages( 2           )
-        ) u_axi_cdc (
-        .src_clk_i  ( CPUCLK             ),
-        .src_rst_ni ( peripheral_aresetn ),
-        .src_req_i  ( cpu_req            ),
-        .src_resp_o ( cpu_resp           ),
+      // Bundles in each clock domain
+      slv_req_t  cpu_req;
+      slv_resp_t cpu_resp;
 
-        .dst_clk_i  ( BUSCLK             ),
-        //.dst_rst_ni ( resetn             ),
-        .dst_rst_ni ( BUSCORERSTn            ),
-        .dst_req_o  ( cpu_bus_req        ),
-        .dst_resp_i ( cpu_bus_rsp        )
-    );
+      assign cpu_req = cpu_axi_req_i;
+      assign cpu_axi_resp_o = cpu_resp;
+
+      axi_cdc #(
+          .aw_chan_t ( slv_aw_t   ),
+          .w_chan_t  ( axi_w_t    ),
+          .b_chan_t  ( slv_b_t    ),
+          .ar_chan_t ( slv_ar_t   ),
+          .r_chan_t  ( slv_r_t    ),
+          .axi_req_t ( slv_req_t  ),
+          .axi_resp_t( slv_resp_t ),
+          .LogDepth  ( 2           ), // FIFO depth = 2**LogDepth; tune if needed
+          .SyncStages( 2           )
+          ) u_axi_cdc (
+          .src_clk_i  ( CPUCLK             ),
+          .src_rst_ni ( peripheral_aresetn ),
+          .src_req_i  ( cpu_req            ),
+          .src_resp_o ( cpu_resp           ),
+
+          .dst_clk_i  ( BUSCLK             ),
+          //.dst_rst_ni ( resetn             ),
+          .dst_rst_ni ( BUSCORERSTn            ),
+          .dst_req_o  ( cpu_bus_req        ),
+          .dst_resp_i ( cpu_bus_rsp        )
+      );
+    end
+
   end
 
   if (P.XILINX_XBAR_SUPPORTED) begin : gen_xilinx_xbar
@@ -925,7 +1124,7 @@ module cvwsoc_axi #(
         .AXI_DATA_W ( DATA_W   ),
         .AXI_ID_W   ( MST_ID_W ),
         .AXI_M_ID_W ( SLV_ID_W ),
-        .AXI_USER_W ( 1        ),
+        .AXI_USER_W ( USER_W ),
         .CutSplitterPath(C.vga_config.CutSplitterPath),
         .BufferDepth(C.vga_config.BufferDepth),
         .MaxReadTxns(C.vga_config.MaxReadTxns),
@@ -1536,7 +1735,7 @@ module cvwsoc_axi #(
       .AXI_ADDR_W ( ADDR_W   ),
       .AXI_DATA_W ( DATA_W   ),
       .AXI_ID_W   ( MST_ID_W ),
-      .AXI_USER_W ( 1        )
+      .AXI_USER_W ( USER_W )
     ) sdhci_i (
       .aclk    (BUSCLK),
       .aresetn (BUSRSTn),
@@ -2045,6 +2244,8 @@ module cvwsoc_axi #(
     logic [$clog2(AudioFifoDepth):0] audio_fifo_depth;
     logic [$clog2(AudioFifoDepth):0] audio_rx_fifo_depth;
 
+    logic idma_memory_irq,idma_stream_irq;
+    assign dma_irq_raw=idma_memory_irq | idma_stream_irq;
     idma_axi_axis_wrap #(
       .AxiAddrWidth      ( ADDR_W               ),
       .Desc64BaseAddr   ( ADDR_W'(P.AXI_IDMA_BASE) ),
@@ -2052,7 +2253,7 @@ module cvwsoc_axi #(
       .Reg64BaseAddr    ( ADDR_W'(P.AXI_IDMA_REG64_BASE) ),
       .AxiDataWidth      ( DATA_W               ),
       .AxiIdWidth        ( SLV_ID_W             ),
-      .AxiUserWidth      ( 1                    ),
+      .AxiUserWidth      ( USER_W            ),
       .AxiSlvIdWidth     ( MST_ID_W             ),
       .AxiMaxReadTxns    ( 4                    ),
       .AxiMaxWriteTxns   ( 4                    ),
@@ -2089,7 +2290,8 @@ module cvwsoc_axi #(
       .axis_read_req_i   ( idma_axis_rd_req        ),
       .axis_read_rsp_o   ( idma_axis_rd_rsp        ),
       .axis_fifo_occupancy_i ( audio_fifo_depth ),
-      .axis_irq_o        ( dma_irq_raw )
+      .irq_o             ( idma_memory_irq ),
+      .axis_irq_o        ( idma_stream_irq )
     );
 
     if (P.AXIS_I2S_SUPPORTED) begin : gen_axis_i2s
@@ -2122,7 +2324,7 @@ module cvwsoc_axi #(
         .DEST_ENABLE    ( 0        ),
         .DEST_WIDTH     ( SLV_ID_W ),
         .USER_ENABLE    ( 0        ),
-        .USER_WIDTH     ( 1        ),
+        .USER_WIDTH     ( USER_W ),
         .PAUSE_ENABLE   ( 0        )
       ) axis_audio_fifo_i (
         .s_clk                  ( BUSCLK                 ),
@@ -2208,7 +2410,7 @@ module cvwsoc_axi #(
         .DEST_ENABLE    ( 0        ),
         .DEST_WIDTH     ( SLV_ID_W ),
         .USER_ENABLE    ( 0        ),
-        .USER_WIDTH     ( 1        ),
+        .USER_WIDTH     ( USER_W ),
         .PAUSE_ENABLE   ( 0        )
       ) axis_audio_fifo_i2 (
         .s_clk                  ( audio_clk              ),
