@@ -1,0 +1,160 @@
+/dts-v1/;
+
+/ {
+  #address-cells = <2>;
+  #size-cells = <2>;
+  compatible = "cvwsoc,cva6dc", "cvwsoc,cvwsoc";
+  model = "cvwSoC virtual CVA6 2 harts RV32";
+
+  chosen {
+    stdout-path = "/soc/uart@10000000";
+    bootargs = "earlycon=uart8250,mmio,0x10000000 console=ttyS0,115200 loglevel=8 maxcpus=2";
+  };
+
+  memory@80000000 {
+    device_type = "memory";
+    reg = <0 0x80000000 0 0x40000000>;
+  };
+
+  cpus {
+    #address-cells = <1>;
+    #size-cells = <0>;
+    clock-frequency = <100000000>; // Native simulation defaults to a 10 ns CPU clock.
+    timebase-frequency = <100000000>;
+
+    cpu@0 {
+      device_type = "cpu";
+      compatible = "riscv";
+      reg = <0>;
+      status = "okay";
+      riscv,isa = "rv32imac_zicsr_zifencei_zicbom";
+      mmu-type = "riscv,sv32";
+      enable-method = "riscv,sbi";
+      i-cache-block-size = <16>;
+      d-cache-block-size = <16>;
+      riscv,cbom-block-size = <16>;
+
+      cpu0_intc: interrupt-controller {
+        #address-cells = <0>;
+        #interrupt-cells = <1>;
+        interrupt-controller;
+        compatible = "riscv,cpu-intc";
+      };
+    };
+
+    cpu@1 {
+      device_type = "cpu";
+      compatible = "riscv";
+      reg = <1>;
+      status = "okay";
+      riscv,isa = "rv32imac_zicsr_zifencei_zicbom";
+      mmu-type = "riscv,sv32";
+      enable-method = "riscv,sbi";
+      i-cache-block-size = <16>;
+      d-cache-block-size = <16>;
+      riscv,cbom-block-size = <16>;
+
+      cpu1_intc: interrupt-controller {
+        #address-cells = <0>;
+        #interrupt-cells = <1>;
+        interrupt-controller;
+        compatible = "riscv,cpu-intc";
+      };
+    };
+  };
+
+  soc {
+    #address-cells = <2>;
+    #size-cells = <2>;
+    compatible = "simple-bus";
+    ranges;
+
+    clint@2000000 {
+      compatible = "riscv,clint0";
+      reg = <0 0x02000000 0 0x10000>;
+      interrupts-extended = <&cpu0_intc 3 &cpu0_intc 7 &cpu1_intc 3 &cpu1_intc 7>;
+    };
+
+    plic: plic@c000000 {
+      compatible = "riscv,plic0";
+      reg = <0 0x0c000000 0 0x210000>;
+      #address-cells = <0>;
+      #interrupt-cells = <1>;
+      interrupt-controller;
+      riscv,ndev = <53>;
+      interrupts-extended = <&cpu0_intc 11 &cpu0_intc 9 &cpu1_intc 11 &cpu1_intc 9>;
+    };
+
+    uart@10000000 {
+      compatible = "ns16550a";
+      reg = <0 0x10000000 0 0x100>;
+      clock-frequency = <100000000>;
+      current-speed = <115200>;
+      interrupt-parent = <&plic>;
+      interrupts = <10>;
+    };
+
+    busclk: busclk {
+      #clock-cells = <0>;
+      compatible = "fixed-clock";
+      clock-frequency = <100000000>;
+      clock-output-names = "busclk";
+    };
+
+    sdhci_clk: sdhci-clk {
+      #clock-cells = <0>;
+      compatible = "fixed-factor-clock";
+      clocks = <&busclk>;
+      clock-div = <4>;
+      clock-mult = <1>;
+      clock-output-names = "sdhci_clk";
+    };
+
+    mmc@10090000 {
+      compatible = "sdhci";
+      reg = <0 0x10090000 0 0x2000>;
+      bus-width = <4>;
+      interrupt-parent = <&plic>;
+      interrupts = <17>;
+      clocks = <&sdhci_clk>;
+      max-frequency = <25000000>;
+      disable-wp;
+      no-1-8-v;
+      status = "disabled";
+    };
+
+    // Existing legacy stream-DMA binding used by genCvwsocDts.py --dma.
+    idma: dma-controller@10082000 {
+      compatible = "eth,idma-engine";
+      reg = <0 0x10082000 0 0x1000>;
+      interrupt-parent = <&plic>;
+      interrupts = <13>;
+      eth,input-slots = <2>;
+      eth,pending-slots = <8>;
+      #dma-cells = <1>;
+      dma-channels = <32>;
+      dma-requests = <127>;
+      dma-coherent;
+      status = "disabled";
+    };
+
+    i2s_tx: audio-dai {
+      compatible = "cvwsoc,i2s";
+      #sound-dai-cells = <0>;
+      dmas = <&idma 0>;
+      dma-names = "tx";
+      status = "disabled";
+    };
+
+    // Optional native DMA simulation; enable only with its matching register ABI.
+    dma-controller@10080000 {
+      compatible = "cvwsoc,idma";
+      reg = <0 0x10080000 0 0x1000>, <0 0x10081000 0 0x1000>;
+      reg-names = "desc64", "reg64";
+      interrupt-parent = <&plic>;
+      interrupts = <13>;
+      dma-coherent;
+      status = "disabled";
+    };
+  };
+};

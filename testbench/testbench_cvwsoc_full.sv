@@ -5,7 +5,8 @@ import cvw::*;
 import cvwsoc_pkg::*;
 
 module testbench_cvwsoc_full #(
-  parameter int unsigned CLK_PERIOD_NS = 10,
+  parameter realtime CLK_PERIOD_NS = 10,
+
   parameter int unsigned BUS_CLK_PERIOD_NS = 10,
   parameter int unsigned RESET_CYCLES = 32,
   parameter int unsigned BUS_RESET_CYCLES = 64,
@@ -16,6 +17,7 @@ module testbench_cvwsoc_full #(
   parameter bit ENABLE_SDHCI = 1'b0,
   parameter bit ENABLE_WISHBONE = 1'b0
 );
+  /* verilator public_module */
   `include "parameter-defs.vh"
   function automatic cvw_t sim_cfg(input cvw_t in);
     cvw_t c;
@@ -51,34 +53,39 @@ module testbench_cvwsoc_full #(
     AtopsEnabled: cvwsoc_cpu_uses_atops(CpuType),
     CpuBusAsync: 1'b1,
     xbar: '{
-            MaxMstTrans: 16, 
-            MaxSlvTrans: 16, 
+            MaxMstTrans: 16,
+            MaxSlvTrans: 16,
             FallThrough: 1'b0,
-            LatencyMode: axi_pkg::CUT_ALL_AX, PipelineStages: 0 
+            LatencyMode: axi_pkg::CUT_ALL_AX, PipelineStages: 0
         },
     ddr_atomics: '{
-            MaxReadTxns: 16, 
-            MaxWriteTxns: 8, 
+            MaxReadTxns: 16,
+            // Four writes shorten the multicore LR/SC queue path at 100 MHz.
+            MaxWriteTxns: cvwsoc_cpu_is_multicore(CpuType) ? 4 : 8,
             NumCuts: 1,
-            FullBandwidth: 1'b1, 
+            FullBandwidth: 1'b1,
             CutOupPopInpGnt: 1'b1
         }
   };
 
   localparam cvwsoc_cfg_t C = '{
+    NumCores: SP.NUM_CORES,
     wally: SP,
     cpu:      CpuType,
     bus:      BusCfg,
     mem_type: CVWSOC_MEM_XILINX_DDR3,
     eth_type: CVWSOC_ETH_NONE,
     idma_config: '{AxisDescReqCut: 0},
-    vga_config: '{  CutSplitterPath: 0, 
-                    BufferDepth: 32, 
+    vga_config: '{  CutSplitterPath: 0,
+                    BufferDepth: 32,
                     MaxReadTxns: 4
                 }
   };
   localparam int ID_W = 2;
-  localparam int NS = gen_xbar_out(SP).n_slv;
+  localparam xbar_out_t XbarOut=gen_xbar_out(SP);
+  localparam int NS = XbarOut.n_slv;
+  localparam int NumHarts = C.NumCores;
+
   localparam int MID_W = ID_W + ((NS > 1) ? $clog2(NS) : 0);
   localparam int unsigned BOOTROM_PRELOAD_START = SP.BOOTROM_BASE >> $clog2(SP.AHBW / 8);
   localparam int unsigned BOOTROM_WORDS = (SP.BOOTROM_RANGE + 1) / (SP.AHBW / 8);
@@ -88,11 +95,15 @@ module testbench_cvwsoc_full #(
   typedef logic [31:0] addr_t;
   typedef logic [SP.AHBW-1:0] data_t;
   typedef logic [SP.AHBW/8-1:0] strb_t;
-  typedef logic user_t;
+  typedef logic [cvwsoc_axi_user_width(SP)-1:0] user_t;
   typedef logic [ID_W-1:0] id_t;
   typedef logic [MID_W-1:0] mid_t;
   `AXI_TYPEDEF_ALL(cpu, addr_t, id_t, data_t, strb_t, user_t)
   `AXI_TYPEDEF_ALL(ddr, addr_t, mid_t, data_t, strb_t, user_t)
+  typedef logic [4+$clog2(C.NumCores+1):0] mc_id_t;
+  `AXI_TYPEDEF_ALL(mc, addr_t, mc_id_t, data_t, strb_t, user_t)
+  // The multicore manager retains more ID bits than the legacy CPU AXI port.
+  localparam int CPU_TRACE_ID_W = cvwsoc_cpu_is_multicore(CpuType) ? $bits(mc_id_t) : ID_W;
   typedef ddr_req_t island_axi_req_t;
   typedef ddr_resp_t island_axi_resp_t;
 `ifdef VERILATOR
@@ -102,6 +113,7 @@ module testbench_cvwsoc_full #(
 `else
   string WALLY_DIR = "$WALLY";
 `endif
+
   localparam realtime HALF_PERIOD_NS = CLK_PERIOD_NS / 2.0;
   localparam realtime BUS_HALF_PERIOD_NS = BUS_CLK_PERIOD_NS / 2.0;
   logic clk = 1'b0;
@@ -125,7 +137,7 @@ module testbench_cvwsoc_full #(
   bit uart_log_enable = 1'b0;
   integer uart_stdout = 0;
   integer uart_shell_tags = 1;
-  bit uart_timestamp = 1'b1;
+  int unsigned uart_timestamp = 1;
   bit uart_line_start = 1'b1;
   bit uart_after_cr = 1'b0;
   string uart_shell_prefix = "";
@@ -144,6 +156,7 @@ module testbench_cvwsoc_full #(
       else $fatal(1, "ENABLE_I2S requires ENABLE_DMA");
   end
 
+  // Hold the cluster through bus reset so both CDC endpoints restart together.
   assign reset = reset_ext | bus_reset;
   assign rst_n = ~reset;
 
@@ -265,7 +278,7 @@ module testbench_cvwsoc_full #(
         // Depth one preserves the old SIGUSR1-focused contract: all useful
         // top-level aliases, without recursively tracing the 1 GiB AXI RAM.
         $dumpvars(1, testbench_cvwsoc_full);
-        $dumpvars(0, testbench_cvwsoc_full.cpu.wally.core.ieu.dp.regf);
+        dump_cpu_trace();
       end
       $dumpflush;
       trace_started = 1'b1;
@@ -310,8 +323,8 @@ module testbench_cvwsoc_full #(
   ddr_req_t csr_req;
   ddr_resp_t ddr_resp;
   ddr_resp_t csr_resp;
-  logic meip, seip;
-  logic ahb_meip, ahb_seip;
+  logic [NumHarts-1:0] meip, seip;
+  logic [NumHarts-1:0] ahb_meip, ahb_seip;
   logic [3:0] irqs;
   island_axi_req_t ahb_req, wb_req;
   island_axi_resp_t ahb_resp, wb_resp;
@@ -355,13 +368,7 @@ module testbench_cvwsoc_full #(
   // Either NaxRiscv retirement lane can reach the boot milestone.
   logic [1:0] nax_retire_mask;
   logic [1:0][SP.XLEN-1:0] nax_retire_pc;
-  if (CpuType == CVWSOC_CPU_NAXRISCV) begin : gen_nax_retire
-    assign nax_retire_mask = cpu.gen_cpu_naxriscv.naxriscv.dbg_retire_mask;
-    assign nax_retire_pc = cpu.gen_cpu_naxriscv.naxriscv.dbg_pc_lanes;
-  end else begin : gen_no_nax_retire
-    assign nax_retire_mask = '0;
-    assign nax_retire_pc = '0;
-  end
+
 
   // IFU/cache observation: distinguishes a bad AXI refill from corruption
   // introduced while selecting, spilling, or decoding a cached instruction.
@@ -390,7 +397,7 @@ module testbench_cvwsoc_full #(
   logic [1:0] dbg_cpu_htrans;
 
   // AXI crossing the cvwsoc_cpu boundary (towards cvwsoc_axi).
-  logic [ID_W-1:0] dbg_cpu_axi_awid, dbg_cpu_axi_arid, dbg_cpu_axi_bid, dbg_cpu_axi_rid;
+  logic [CPU_TRACE_ID_W-1:0] dbg_cpu_axi_awid, dbg_cpu_axi_arid, dbg_cpu_axi_bid, dbg_cpu_axi_rid;
   logic [31:0] dbg_cpu_axi_awaddr, dbg_cpu_axi_araddr;
   logic [7:0] dbg_cpu_axi_awlen, dbg_cpu_axi_arlen;
   logic [2:0] dbg_cpu_axi_awsize, dbg_cpu_axi_arsize;
@@ -437,7 +444,7 @@ module testbench_cvwsoc_full #(
   logic [2:0] HSIZE, HBURST;
   logic [1:0] HTRANS;
   //logic [AXI_ID_W-1:0] m_axi_awid, m_axi_bid, m_axi_arid, m_axi_rid;
-  logic [ID_W-1:0] m_axi_awid, m_axi_bid, m_axi_arid, m_axi_rid;
+  logic [CPU_TRACE_ID_W-1:0] m_axi_awid, m_axi_bid, m_axi_arid, m_axi_rid;
   logic [31:0] m_axi_awaddr, m_axi_araddr;
   logic [7:0] m_axi_awlen, m_axi_arlen;
   logic [2:0] m_axi_awsize, m_axi_arsize;
@@ -448,21 +455,41 @@ module testbench_cvwsoc_full #(
   logic [SP.AHBW-1:0] m_axi_wdata, m_axi_rdata;
   logic [SP.AHBW/8-1:0] m_axi_wstrb;
 
+  logic mc_dma_fault;
+  mc_req_t mc_manager_req;
+  mc_resp_t mc_manager_resp;
+  ddr_req_t mc_dma_req;
+  ddr_resp_t mc_dma_resp;
   cvwsoc_cpu #(
-    //.P(SP),
     .C(C),
     .AXI_ID_W(ID_W),
     .cpu_axi_req_t(cpu_req_t),
-    .cpu_axi_resp_t(cpu_resp_t)
+    .cpu_axi_resp_t(cpu_resp_t),
+    .manager_req_t(mc_req_t),
+    .manager_resp_t(mc_resp_t),
+    .DmaIdWidth($bits(mc_dma_req.aw.id)),
+    .dma_req_t(ddr_req_t),
+    .dma_resp_t(ddr_resp_t)
   ) cpu (
     .clk_i(clk),
     .rst_ni(rst_n),
     .time_clk_i(clk),
+    .external_stall_i(1'b0),
+    .bus_clk_i(bus_clk),
+    .bus_rst_ni(~bus_reset),
     .meip_i(meip),
     .seip_i(seip),
-    .external_stall_i(1'b0),
+    .dma_req_i(mc_dma_req),
+    .dma_resp_o(mc_dma_resp),
+    .manager_req_o(mc_manager_req),
+    .manager_resp_i(mc_manager_resp),
     .axi_req_o(cpu_req),
-    .axi_resp_i(cpu_resp));
+    .axi_resp_i(cpu_resp),
+    .dma_fault_o(mc_dma_fault),
+    .dma_retry_i(1'b0)
+  );
+
+
 
   // CANARY_WATCH: simulation-only CVA6 stack-canary diagnostics.
 `ifdef CANARY_WATCH
@@ -555,6 +582,8 @@ module testbench_cvwsoc_full #(
 
   cvwsoc_axi #(
     .C(C),
+    .mc_axi_req_t(mc_req_t),
+    .mc_axi_resp_t(mc_resp_t),
     .CPU_AXI_ID_WIDTH(ID_W),
     .cpu_axi_req_t(cpu_req_t),
     .cpu_axi_resp_t(cpu_resp_t),
@@ -567,6 +596,11 @@ module testbench_cvwsoc_full #(
     .wishbone_axi_req_t(island_axi_req_t),
     .wishbone_axi_resp_t(island_axi_resp_t)
   ) fabric (
+    .mc_manager_req_i(mc_manager_req),
+    .mc_manager_resp_o(mc_manager_resp),
+    .mc_dma_req_o(mc_dma_req),
+    .mc_dma_resp_i(mc_dma_resp),
+
     .CPUCLK_i(clk),
     .clk167_i(bus_clk),
     .clk200_i(bus_clk),
@@ -625,6 +659,7 @@ module testbench_cvwsoc_full #(
 
   cvwsoc_ahb #(
     .P(SP),
+    .NumHarts(NumHarts),
     .AXI_ID_W(MID_W),
     .axi_req_t(island_axi_req_t),
     .axi_resp_t(island_axi_resp_t)
@@ -664,7 +699,7 @@ module testbench_cvwsoc_full #(
     if (ENABLE_WISHBONE) begin : gen_wishbone
       cvwsoc_wishbone #(
         .P(SP),
-        .AXI_ID_W(MID_W),
+    .AXI_ID_W(MID_W),
         .axi_req_t(island_axi_req_t),
         .axi_resp_t(island_axi_resp_t)
       ) wishbone_island (
@@ -700,6 +735,74 @@ module testbench_cvwsoc_full #(
   // Bridge-trace aliases must observe the bridge pins, not the legacy
   // always-selected external-AHB convention.  In this wrapper the bridge
   // deliberately rejects speculative/unmapped CPU addresses with hsel_axi.
+  // Hierarchical references are resolved before inactive generate branches are pruned.
+  // Only probes into incompatible CPU implementations need compile-time selection.
+`ifdef CVWSOC_CVA6_MC_TRACE
+// Only these hierarchy probes differ between the incompatible CPU source sets.
+  assign nax_retire_mask = '0;
+  assign nax_retire_pc = '0;
+
+  task automatic dump_cpu_trace();
+    $dumpvars(1, testbench_cvwsoc_full.cpu.gen_cpu_cva6mc.cluster);
+  endtask
+
+  // Top-level aliases survive TRACE_DEPTH=1 and expose both harts, rather than
+  // relying on a deeper $dumpvars scope that Verilator did not compile in.
+  logic [SP.XLEN-1:0] dbg_mc_pc [C.NumCores];
+  logic dbg_mc_retire [C.NumCores];
+  logic dbg_mc_fence [C.NumCores];
+  for (genvar h = 0; h < C.NumCores; h++) begin : gen_mc_trace
+    assign dbg_mc_pc[h] = cpu.gen_cpu_cva6mc.cluster.gen_hart[h].core.commit_stage_i.commit_instr_i[0].pc;
+    assign dbg_mc_retire[h] = cpu.gen_cpu_cva6mc.cluster.gen_hart[h].core.commit_stage_i.commit_ack_o[0];
+    assign dbg_mc_fence[h] = cpu.gen_cpu_cva6mc.cluster.gen_hart[h].core.commit_stage_i.fence_o;
+  end
+
+`else
+// Existing native simulation probes for the noncoherent CPU source set.
+// These probes use the existing single-core CPU hierarchies.
+  task automatic dump_cpu_trace();
+    $dumpvars(0, testbench_cvwsoc_full.cpu.gen_cpu.wally.core.ieu.dp.regf);
+  endtask
+
+  if (CpuType == CVWSOC_CPU_NAXRISCV) begin : gen_nax_retire
+    assign nax_retire_mask = cpu.gen_cpu_naxriscv.naxriscv.dbg_retire_mask;
+    assign nax_retire_pc = cpu.gen_cpu_naxriscv.naxriscv.dbg_pc_lanes;
+  end else begin : gen_no_nax_retire
+    assign nax_retire_mask = '0;
+    assign nax_retire_pc = '0;
+  end
+
+
+  // Keep the existing single-core CVA6 probes at testbench scope so the
+  // default TRACE_DEPTH=1 captures them. These are observation aliases only.
+  logic [SP.XLEN-1:0] dbg_cva6_commit_pc;
+  logic [SP.XLEN-1:0] dbg_cva6_pc_id_ex;
+  logic [31:0] dbg_cva6_orig_instr_id_issue;
+  logic dbg_cva6_commit_ack, dbg_cva6_commit_drop;
+  logic dbg_cva6_exception_valid, dbg_cva6_flush_commit;
+  logic [SP.XLEN-1:0] dbg_cva6_exception_cause, dbg_cva6_exception_tval;
+
+  if (CpuType inside {CVWSOC_CPU_CVA6, CVWSOC_CPU_CVA6SP}) begin : gen_cva6_trace
+    assign dbg_cva6_commit_pc = cpu.gen_cpu_cva6.wally.dbg_cva6_commit_pc;
+    assign dbg_cva6_pc_id_ex = cpu.gen_cpu_cva6.wally.dbg_cva6_pc_id_ex;
+    assign dbg_cva6_orig_instr_id_issue = cpu.gen_cpu_cva6.wally.dbg_cva6_orig_instr_id_issue;
+    assign dbg_cva6_commit_ack = cpu.gen_cpu_cva6.wally.dbg_cva6_commit_ack;
+    assign dbg_cva6_commit_drop = cpu.gen_cpu_cva6.wally.dbg_cva6_commit_drop;
+    assign dbg_cva6_exception_valid = cpu.gen_cpu_cva6.wally.dbg_cva6_exception_valid;
+    assign dbg_cva6_exception_cause = cpu.gen_cpu_cva6.wally.dbg_cva6_exception_cause;
+    assign dbg_cva6_exception_tval = cpu.gen_cpu_cva6.wally.dbg_cva6_exception_tval;
+    assign dbg_cva6_flush_commit = cpu.gen_cpu_cva6.wally.dbg_cva6_flush_commit;
+  end else begin : gen_no_cva6_trace
+    assign {dbg_cva6_commit_pc, dbg_cva6_pc_id_ex, dbg_cva6_orig_instr_id_issue,
+            dbg_cva6_commit_ack, dbg_cva6_commit_drop, dbg_cva6_exception_valid,
+            dbg_cva6_exception_cause, dbg_cva6_exception_tval, dbg_cva6_flush_commit} = '0;
+  end
+
+`endif
+
+
+  // CVA6's debug_o.m_axi_* fields are placeholders, not its live AXI bus.
+  // Reuse the native bus probes for CVA6 and preserve other CPUs' bridge probes.
   assign HSELEXT = cpu.HSELEXT;
   assign HADDR = cpu.HADDR;
   assign HWDATA = cpu.HWDATA;
@@ -712,35 +815,93 @@ module testbench_cvwsoc_full #(
   assign HRDATAEXT = cpu.HRDATAEXT;
   assign HREADYEXT = cpu.HREADYEXT;
   assign HRESPEXT = cpu.HRESPEXT;
-  assign m_axi_awid = cpu.m_axi_awid;
-  assign m_axi_awaddr = cpu.m_axi_awaddr;
-  assign m_axi_awlen = cpu.m_axi_awlen;
-  assign m_axi_awsize = cpu.m_axi_awsize;
-  assign m_axi_awburst = cpu.m_axi_awburst;
-  assign m_axi_awvalid = cpu.m_axi_awvalid;
-  assign m_axi_awready = cpu.m_axi_awready;
-  assign m_axi_wdata = cpu.m_axi_wdata;
-  assign m_axi_wstrb = cpu.m_axi_wstrb;
-  assign m_axi_wlast = cpu.m_axi_wlast;
-  assign m_axi_wvalid = cpu.m_axi_wvalid;
-  assign m_axi_wready = cpu.m_axi_wready;
-  assign m_axi_bid = cpu.m_axi_bid;
-  assign m_axi_bresp = cpu.m_axi_bresp;
-  assign m_axi_bvalid = cpu.m_axi_bvalid;
-  assign m_axi_bready = cpu.m_axi_bready;
-  assign m_axi_arid = cpu.m_axi_arid;
-  assign m_axi_araddr = cpu.m_axi_araddr;
-  assign m_axi_arlen = cpu.m_axi_arlen;
-  assign m_axi_arsize = cpu.m_axi_arsize;
-  assign m_axi_arburst = cpu.m_axi_arburst;
-  assign m_axi_arvalid = cpu.m_axi_arvalid;
-  assign m_axi_arready = cpu.m_axi_arready;
-  assign m_axi_rid = cpu.m_axi_rid;
-  assign m_axi_rdata = cpu.m_axi_rdata;
-  assign m_axi_rresp = cpu.m_axi_rresp;
-  assign m_axi_rlast = cpu.m_axi_rlast;
-  assign m_axi_rvalid = cpu.m_axi_rvalid;
-  assign m_axi_rready = cpu.m_axi_rready;
+  assign m_axi_awid = (cvwsoc_cpu_is_multicore(CpuType) ||
+       CpuType inside {CVWSOC_CPU_CVA6, CVWSOC_CPU_CVA6SP})
+      ? dbg_cpu_axi_awid : cpu.m_axi_awid;
+  assign m_axi_awaddr = (cvwsoc_cpu_is_multicore(CpuType) ||
+       CpuType inside {CVWSOC_CPU_CVA6, CVWSOC_CPU_CVA6SP})
+      ? dbg_cpu_axi_awaddr : cpu.m_axi_awaddr;
+  assign m_axi_awlen = (cvwsoc_cpu_is_multicore(CpuType) ||
+       CpuType inside {CVWSOC_CPU_CVA6, CVWSOC_CPU_CVA6SP})
+      ? dbg_cpu_axi_awlen : cpu.m_axi_awlen;
+  assign m_axi_awsize = (cvwsoc_cpu_is_multicore(CpuType) ||
+       CpuType inside {CVWSOC_CPU_CVA6, CVWSOC_CPU_CVA6SP})
+      ? dbg_cpu_axi_awsize : cpu.m_axi_awsize;
+  assign m_axi_awburst = (cvwsoc_cpu_is_multicore(CpuType) ||
+       CpuType inside {CVWSOC_CPU_CVA6, CVWSOC_CPU_CVA6SP})
+      ? dbg_cpu_axi_awburst : cpu.m_axi_awburst;
+  assign m_axi_awvalid = (cvwsoc_cpu_is_multicore(CpuType) ||
+       CpuType inside {CVWSOC_CPU_CVA6, CVWSOC_CPU_CVA6SP})
+      ? dbg_cpu_axi_awvalid : cpu.m_axi_awvalid;
+  assign m_axi_awready = (cvwsoc_cpu_is_multicore(CpuType) ||
+       CpuType inside {CVWSOC_CPU_CVA6, CVWSOC_CPU_CVA6SP})
+      ? dbg_cpu_axi_awready : cpu.m_axi_awready;
+  assign m_axi_wdata = (cvwsoc_cpu_is_multicore(CpuType) ||
+       CpuType inside {CVWSOC_CPU_CVA6, CVWSOC_CPU_CVA6SP})
+      ? dbg_cpu_axi_wdata : cpu.m_axi_wdata;
+  assign m_axi_wstrb = (cvwsoc_cpu_is_multicore(CpuType) ||
+       CpuType inside {CVWSOC_CPU_CVA6, CVWSOC_CPU_CVA6SP})
+      ? dbg_cpu_axi_wstrb : cpu.m_axi_wstrb;
+  assign m_axi_wlast = (cvwsoc_cpu_is_multicore(CpuType) ||
+       CpuType inside {CVWSOC_CPU_CVA6, CVWSOC_CPU_CVA6SP})
+      ? dbg_cpu_axi_wlast : cpu.m_axi_wlast;
+  assign m_axi_wvalid = (cvwsoc_cpu_is_multicore(CpuType) ||
+       CpuType inside {CVWSOC_CPU_CVA6, CVWSOC_CPU_CVA6SP})
+      ? dbg_cpu_axi_wvalid : cpu.m_axi_wvalid;
+  assign m_axi_wready = (cvwsoc_cpu_is_multicore(CpuType) ||
+       CpuType inside {CVWSOC_CPU_CVA6, CVWSOC_CPU_CVA6SP})
+      ? dbg_cpu_axi_wready : cpu.m_axi_wready;
+  assign m_axi_bid = (cvwsoc_cpu_is_multicore(CpuType) ||
+       CpuType inside {CVWSOC_CPU_CVA6, CVWSOC_CPU_CVA6SP})
+      ? dbg_cpu_axi_bid : cpu.m_axi_bid;
+  assign m_axi_bresp = (cvwsoc_cpu_is_multicore(CpuType) ||
+       CpuType inside {CVWSOC_CPU_CVA6, CVWSOC_CPU_CVA6SP})
+      ? dbg_cpu_axi_bresp : cpu.m_axi_bresp;
+  assign m_axi_bvalid = (cvwsoc_cpu_is_multicore(CpuType) ||
+       CpuType inside {CVWSOC_CPU_CVA6, CVWSOC_CPU_CVA6SP})
+      ? dbg_cpu_axi_bvalid : cpu.m_axi_bvalid;
+  assign m_axi_bready = (cvwsoc_cpu_is_multicore(CpuType) ||
+       CpuType inside {CVWSOC_CPU_CVA6, CVWSOC_CPU_CVA6SP})
+      ? dbg_cpu_axi_bready : cpu.m_axi_bready;
+  assign m_axi_arid = (cvwsoc_cpu_is_multicore(CpuType) ||
+       CpuType inside {CVWSOC_CPU_CVA6, CVWSOC_CPU_CVA6SP})
+      ? dbg_cpu_axi_arid : cpu.m_axi_arid;
+  assign m_axi_araddr = (cvwsoc_cpu_is_multicore(CpuType) ||
+       CpuType inside {CVWSOC_CPU_CVA6, CVWSOC_CPU_CVA6SP})
+      ? dbg_cpu_axi_araddr : cpu.m_axi_araddr;
+  assign m_axi_arlen = (cvwsoc_cpu_is_multicore(CpuType) ||
+       CpuType inside {CVWSOC_CPU_CVA6, CVWSOC_CPU_CVA6SP})
+      ? dbg_cpu_axi_arlen : cpu.m_axi_arlen;
+  assign m_axi_arsize = (cvwsoc_cpu_is_multicore(CpuType) ||
+       CpuType inside {CVWSOC_CPU_CVA6, CVWSOC_CPU_CVA6SP})
+      ? dbg_cpu_axi_arsize : cpu.m_axi_arsize;
+  assign m_axi_arburst = (cvwsoc_cpu_is_multicore(CpuType) ||
+       CpuType inside {CVWSOC_CPU_CVA6, CVWSOC_CPU_CVA6SP})
+      ? dbg_cpu_axi_arburst : cpu.m_axi_arburst;
+  assign m_axi_arvalid = (cvwsoc_cpu_is_multicore(CpuType) ||
+       CpuType inside {CVWSOC_CPU_CVA6, CVWSOC_CPU_CVA6SP})
+      ? dbg_cpu_axi_arvalid : cpu.m_axi_arvalid;
+  assign m_axi_arready = (cvwsoc_cpu_is_multicore(CpuType) ||
+       CpuType inside {CVWSOC_CPU_CVA6, CVWSOC_CPU_CVA6SP})
+      ? dbg_cpu_axi_arready : cpu.m_axi_arready;
+  assign m_axi_rid = (cvwsoc_cpu_is_multicore(CpuType) ||
+       CpuType inside {CVWSOC_CPU_CVA6, CVWSOC_CPU_CVA6SP})
+      ? dbg_cpu_axi_rid : cpu.m_axi_rid;
+  assign m_axi_rdata = (cvwsoc_cpu_is_multicore(CpuType) ||
+       CpuType inside {CVWSOC_CPU_CVA6, CVWSOC_CPU_CVA6SP})
+      ? dbg_cpu_axi_rdata : cpu.m_axi_rdata;
+  assign m_axi_rresp = (cvwsoc_cpu_is_multicore(CpuType) ||
+       CpuType inside {CVWSOC_CPU_CVA6, CVWSOC_CPU_CVA6SP})
+      ? dbg_cpu_axi_rresp : cpu.m_axi_rresp;
+  assign m_axi_rlast = (cvwsoc_cpu_is_multicore(CpuType) ||
+       CpuType inside {CVWSOC_CPU_CVA6, CVWSOC_CPU_CVA6SP})
+      ? dbg_cpu_axi_rlast : cpu.m_axi_rlast;
+  assign m_axi_rvalid = (cvwsoc_cpu_is_multicore(CpuType) ||
+       CpuType inside {CVWSOC_CPU_CVA6, CVWSOC_CPU_CVA6SP})
+      ? dbg_cpu_axi_rvalid : cpu.m_axi_rvalid;
+  assign m_axi_rready = (cvwsoc_cpu_is_multicore(CpuType) ||
+       CpuType inside {CVWSOC_CPU_CVA6, CVWSOC_CPU_CVA6SP})
+      ? dbg_cpu_axi_rready : cpu.m_axi_rready;
 
   assign PCM = cpu.PCM;
   assign dbg_pcf = cpu.dbg_pcf;
@@ -799,43 +960,80 @@ module testbench_cvwsoc_full #(
 //   assign dbg_cpu_hready = cpu.HREADY;
 //   assign dbg_cpu_hresp = cpu.HRESP;
 
-  assign dbg_cpu_axi_awid = cpu_req.aw.id;
-  assign dbg_cpu_axi_awaddr = cpu_req.aw.addr;
-  assign dbg_cpu_axi_awlen = cpu_req.aw.len;
-  assign dbg_cpu_axi_awsize = cpu_req.aw.size;
-  assign dbg_cpu_axi_awburst = cpu_req.aw.burst;
-  assign dbg_cpu_axi_awlock = cpu_req.aw.lock;
-  assign dbg_cpu_axi_awcache = cpu_req.aw.cache;
-  assign dbg_cpu_axi_awprot = cpu_req.aw.prot;
-  assign dbg_cpu_axi_awqos = cpu_req.aw.qos;
-  assign dbg_cpu_axi_awvalid = cpu_req.aw_valid;
-  assign dbg_cpu_axi_awready = cpu_resp.aw_ready;
-  assign dbg_cpu_axi_wdata = cpu_req.w.data;
-  assign dbg_cpu_axi_wstrb = cpu_req.w.strb;
-  assign dbg_cpu_axi_wlast = cpu_req.w.last;
-  assign dbg_cpu_axi_wvalid = cpu_req.w_valid;
-  assign dbg_cpu_axi_wready = cpu_resp.w_ready;
-  assign dbg_cpu_axi_bid = cpu_resp.b.id;
-  assign dbg_cpu_axi_bresp = cpu_resp.b.resp;
-  assign dbg_cpu_axi_bvalid = cpu_resp.b_valid;
-  assign dbg_cpu_axi_bready = cpu_req.b_ready;
-  assign dbg_cpu_axi_arid = cpu_req.ar.id;
-  assign dbg_cpu_axi_araddr = cpu_req.ar.addr;
-  assign dbg_cpu_axi_arlen = cpu_req.ar.len;
-  assign dbg_cpu_axi_arsize = cpu_req.ar.size;
-  assign dbg_cpu_axi_arburst = cpu_req.ar.burst;
-  assign dbg_cpu_axi_arlock = cpu_req.ar.lock;
-  assign dbg_cpu_axi_arcache = cpu_req.ar.cache;
-  assign dbg_cpu_axi_arprot = cpu_req.ar.prot;
-  assign dbg_cpu_axi_arqos = cpu_req.ar.qos;
-  assign dbg_cpu_axi_arvalid = cpu_req.ar_valid;
-  assign dbg_cpu_axi_arready = cpu_resp.ar_ready;
-  assign dbg_cpu_axi_rid = cpu_resp.r.id;
-  assign dbg_cpu_axi_rdata = cpu_resp.r.data;
-  assign dbg_cpu_axi_rresp = cpu_resp.r.resp;
-  assign dbg_cpu_axi_rlast = cpu_resp.r.last;
-  assign dbg_cpu_axi_rvalid = cpu_resp.r_valid;
-  assign dbg_cpu_axi_rready = cpu_req.r_ready;
+  assign dbg_cpu_axi_awid = cvwsoc_cpu_is_multicore(CpuType)
+      ? CPU_TRACE_ID_W'(mc_manager_req.aw.id) : CPU_TRACE_ID_W'(cpu_req.aw.id);
+  assign dbg_cpu_axi_awaddr = cvwsoc_cpu_is_multicore(CpuType)
+      ? mc_manager_req.aw.addr : cpu_req.aw.addr;
+  assign dbg_cpu_axi_awlen = cvwsoc_cpu_is_multicore(CpuType)
+      ? mc_manager_req.aw.len : cpu_req.aw.len;
+  assign dbg_cpu_axi_awsize = cvwsoc_cpu_is_multicore(CpuType)
+      ? mc_manager_req.aw.size : cpu_req.aw.size;
+  assign dbg_cpu_axi_awburst = cvwsoc_cpu_is_multicore(CpuType)
+      ? mc_manager_req.aw.burst : cpu_req.aw.burst;
+  assign dbg_cpu_axi_awlock = cvwsoc_cpu_is_multicore(CpuType)
+      ? mc_manager_req.aw.lock : cpu_req.aw.lock;
+  assign dbg_cpu_axi_awcache = cvwsoc_cpu_is_multicore(CpuType)
+      ? mc_manager_req.aw.cache : cpu_req.aw.cache;
+  assign dbg_cpu_axi_awprot = cvwsoc_cpu_is_multicore(CpuType)
+      ? mc_manager_req.aw.prot : cpu_req.aw.prot;
+  assign dbg_cpu_axi_awqos = cvwsoc_cpu_is_multicore(CpuType)
+      ? mc_manager_req.aw.qos : cpu_req.aw.qos;
+  assign dbg_cpu_axi_awvalid = cvwsoc_cpu_is_multicore(CpuType)
+      ? mc_manager_req.aw_valid : cpu_req.aw_valid;
+  assign dbg_cpu_axi_awready = cvwsoc_cpu_is_multicore(CpuType)
+      ? mc_manager_resp.aw_ready : cpu_resp.aw_ready;
+  assign dbg_cpu_axi_wdata = cvwsoc_cpu_is_multicore(CpuType)
+      ? mc_manager_req.w.data : cpu_req.w.data;
+  assign dbg_cpu_axi_wstrb = cvwsoc_cpu_is_multicore(CpuType)
+      ? mc_manager_req.w.strb : cpu_req.w.strb;
+  assign dbg_cpu_axi_wlast = cvwsoc_cpu_is_multicore(CpuType)
+      ? mc_manager_req.w.last : cpu_req.w.last;
+  assign dbg_cpu_axi_wvalid = cvwsoc_cpu_is_multicore(CpuType)
+      ? mc_manager_req.w_valid : cpu_req.w_valid;
+  assign dbg_cpu_axi_wready = cvwsoc_cpu_is_multicore(CpuType)
+      ? mc_manager_resp.w_ready : cpu_resp.w_ready;
+  assign dbg_cpu_axi_bid = cvwsoc_cpu_is_multicore(CpuType)
+      ? CPU_TRACE_ID_W'(mc_manager_resp.b.id) : CPU_TRACE_ID_W'(cpu_resp.b.id);
+  assign dbg_cpu_axi_bresp = cvwsoc_cpu_is_multicore(CpuType)
+      ? mc_manager_resp.b.resp : cpu_resp.b.resp;
+  assign dbg_cpu_axi_bvalid = cvwsoc_cpu_is_multicore(CpuType)
+      ? mc_manager_resp.b_valid : cpu_resp.b_valid;
+  assign dbg_cpu_axi_bready = cvwsoc_cpu_is_multicore(CpuType)
+      ? mc_manager_req.b_ready : cpu_req.b_ready;
+  assign dbg_cpu_axi_arid = cvwsoc_cpu_is_multicore(CpuType)
+      ? CPU_TRACE_ID_W'(mc_manager_req.ar.id) : CPU_TRACE_ID_W'(cpu_req.ar.id);
+  assign dbg_cpu_axi_araddr = cvwsoc_cpu_is_multicore(CpuType)
+      ? mc_manager_req.ar.addr : cpu_req.ar.addr;
+  assign dbg_cpu_axi_arlen = cvwsoc_cpu_is_multicore(CpuType)
+      ? mc_manager_req.ar.len : cpu_req.ar.len;
+  assign dbg_cpu_axi_arsize = cvwsoc_cpu_is_multicore(CpuType)
+      ? mc_manager_req.ar.size : cpu_req.ar.size;
+  assign dbg_cpu_axi_arburst = cvwsoc_cpu_is_multicore(CpuType)
+      ? mc_manager_req.ar.burst : cpu_req.ar.burst;
+  assign dbg_cpu_axi_arlock = cvwsoc_cpu_is_multicore(CpuType)
+      ? mc_manager_req.ar.lock : cpu_req.ar.lock;
+  assign dbg_cpu_axi_arcache = cvwsoc_cpu_is_multicore(CpuType)
+      ? mc_manager_req.ar.cache : cpu_req.ar.cache;
+  assign dbg_cpu_axi_arprot = cvwsoc_cpu_is_multicore(CpuType)
+      ? mc_manager_req.ar.prot : cpu_req.ar.prot;
+  assign dbg_cpu_axi_arqos = cvwsoc_cpu_is_multicore(CpuType)
+      ? mc_manager_req.ar.qos : cpu_req.ar.qos;
+  assign dbg_cpu_axi_arvalid = cvwsoc_cpu_is_multicore(CpuType)
+      ? mc_manager_req.ar_valid : cpu_req.ar_valid;
+  assign dbg_cpu_axi_arready = cvwsoc_cpu_is_multicore(CpuType)
+      ? mc_manager_resp.ar_ready : cpu_resp.ar_ready;
+  assign dbg_cpu_axi_rid = cvwsoc_cpu_is_multicore(CpuType)
+      ? CPU_TRACE_ID_W'(mc_manager_resp.r.id) : CPU_TRACE_ID_W'(cpu_resp.r.id);
+  assign dbg_cpu_axi_rdata = cvwsoc_cpu_is_multicore(CpuType)
+      ? mc_manager_resp.r.data : cpu_resp.r.data;
+  assign dbg_cpu_axi_rresp = cvwsoc_cpu_is_multicore(CpuType)
+      ? mc_manager_resp.r.resp : cpu_resp.r.resp;
+  assign dbg_cpu_axi_rlast = cvwsoc_cpu_is_multicore(CpuType)
+      ? mc_manager_resp.r.last : cpu_resp.r.last;
+  assign dbg_cpu_axi_rvalid = cvwsoc_cpu_is_multicore(CpuType)
+      ? mc_manager_resp.r_valid : cpu_resp.r_valid;
+  assign dbg_cpu_axi_rready = cvwsoc_cpu_is_multicore(CpuType)
+      ? mc_manager_req.r_ready : cpu_req.r_ready;
 
   assign dbg_ddr_axi_arid = ddr_req.ar.id;
   assign dbg_ddr_axi_araddr = ddr_req.ar.addr;
@@ -869,6 +1067,10 @@ module testbench_cvwsoc_full #(
   assign dbg_uncore_hread_ram = ahb_island.system.ram_rdata;
   assign dbg_uncore_hresp_ram = ahb_island.system.ram_resp;
   assign dbg_uncore_hready_ram = ahb_island.system.ram_ready;
+  ddr_req_t ram_req;
+  ddr_resp_t ram_resp;
+  assign ram_req = ddr_req;
+  assign ddr_resp = ram_resp;
   // Match the legacy testbench's 1 GiB external-memory model.  Generated
   // Linux images must not alias into a small behavioral RAM.
   axi_ram #(
@@ -876,26 +1078,26 @@ module testbench_cvwsoc_full #(
     .ID_WIDTH(MID_W), .PIPELINE_OUTPUT(0)
   ) axi_ram_i (
     .clk(bus_clk), .rst(bus_reset),
-    .s_axi_awid(ddr_req.aw.id), .s_axi_awaddr(ddr_req.aw.addr[EXT_MEM_ADDR_WIDTH-1:0]),
-    .s_axi_awlen(ddr_req.aw.len), .s_axi_awsize(ddr_req.aw.size),
-    .s_axi_awburst(ddr_req.aw.burst), .s_axi_awlock(ddr_req.aw.lock),
-    .s_axi_awcache(ddr_req.aw.cache), .s_axi_awprot(ddr_req.aw.prot),
-    .s_axi_awvalid(ddr_req.aw_valid), .s_axi_awready(ddr_resp.aw_ready),
-    .s_axi_wdata(ddr_req.w.data), .s_axi_wstrb(ddr_req.w.strb),
-    .s_axi_wlast(ddr_req.w.last), .s_axi_wvalid(ddr_req.w_valid),
-    .s_axi_wready(ddr_resp.w_ready), .s_axi_bid(ddr_resp.b.id),
-    .s_axi_bresp(ddr_resp.b.resp), .s_axi_bvalid(ddr_resp.b_valid),
-    .s_axi_bready(ddr_req.b_ready), .s_axi_arid(ddr_req.ar.id),
-    .s_axi_araddr(ddr_req.ar.addr[EXT_MEM_ADDR_WIDTH-1:0]), .s_axi_arlen(ddr_req.ar.len),
-    .s_axi_arsize(ddr_req.ar.size), .s_axi_arburst(ddr_req.ar.burst),
-    .s_axi_arlock(ddr_req.ar.lock), .s_axi_arcache(ddr_req.ar.cache),
-    .s_axi_arprot(ddr_req.ar.prot), .s_axi_arvalid(ddr_req.ar_valid),
-    .s_axi_arready(ddr_resp.ar_ready), .s_axi_rid(ddr_resp.r.id),
-    .s_axi_rdata(ddr_resp.r.data), .s_axi_rresp(ddr_resp.r.resp),
-    .s_axi_rlast(ddr_resp.r.last), .s_axi_rvalid(ddr_resp.r_valid),
-    .s_axi_rready(ddr_req.r_ready));
-  assign ddr_resp.b.user='0;
-  assign ddr_resp.r.user='0;
+    .s_axi_awid(ram_req.aw.id), .s_axi_awaddr(ram_req.aw.addr[EXT_MEM_ADDR_WIDTH-1:0]),
+    .s_axi_awlen(ram_req.aw.len), .s_axi_awsize(ram_req.aw.size),
+    .s_axi_awburst(ram_req.aw.burst), .s_axi_awlock(ram_req.aw.lock),
+    .s_axi_awcache(ram_req.aw.cache), .s_axi_awprot(ram_req.aw.prot),
+    .s_axi_awvalid(ram_req.aw_valid), .s_axi_awready(ram_resp.aw_ready),
+    .s_axi_wdata(ram_req.w.data), .s_axi_wstrb(ram_req.w.strb),
+    .s_axi_wlast(ram_req.w.last), .s_axi_wvalid(ram_req.w_valid),
+    .s_axi_wready(ram_resp.w_ready), .s_axi_bid(ram_resp.b.id),
+    .s_axi_bresp(ram_resp.b.resp), .s_axi_bvalid(ram_resp.b_valid),
+    .s_axi_bready(ram_req.b_ready), .s_axi_arid(ram_req.ar.id),
+    .s_axi_araddr(ram_req.ar.addr[EXT_MEM_ADDR_WIDTH-1:0]), .s_axi_arlen(ram_req.ar.len),
+    .s_axi_arsize(ram_req.ar.size), .s_axi_arburst(ram_req.ar.burst),
+    .s_axi_arlock(ram_req.ar.lock), .s_axi_arcache(ram_req.ar.cache),
+    .s_axi_arprot(ram_req.ar.prot), .s_axi_arvalid(ram_req.ar_valid),
+    .s_axi_arready(ram_resp.ar_ready), .s_axi_rid(ram_resp.r.id),
+    .s_axi_rdata(ram_resp.r.data), .s_axi_rresp(ram_resp.r.resp),
+    .s_axi_rlast(ram_resp.r.last), .s_axi_rvalid(ram_resp.r_valid),
+    .s_axi_rready(ram_req.r_ready));
+  assign ram_resp.b.user='0;
+  assign ram_resp.r.user='0;
   assign csr_resp='0;
 
   // Runtime image loading follows the legacy testbench contract.  The only
@@ -959,7 +1161,7 @@ module testbench_cvwsoc_full #(
     string uart_char_str;
     string uart_prefix_str;
     string uart_wallclock_str;
-    always @(posedge clk) begin
+    always @(posedge bus_clk) begin
       byte uart_byte;
       bit emit_uart_prefix;
       bit finish_shell_line;
@@ -981,7 +1183,11 @@ module testbench_cvwsoc_full #(
                            !(uart_after_cr && uart_byte == 8'h0a);
         if (emit_uart_prefix) begin
           uart_wallclock_str = wallclock_datetime();
-          uart_prefix_str = $sformatf("[%s] ", uart_wallclock_str);
+          // Existing timestamp option: 2 also records the CPU-clock cycle.
+          if (uart_timestamp == 2)
+            uart_prefix_str = $sformatf("[%s cycle=%0d] ", uart_wallclock_str, cycle_count);
+          else
+            uart_prefix_str = $sformatf("[%s] ", uart_wallclock_str);
           if (uart_log_enable)
             $fwrite(uart_file, "%s", uart_prefix_str);
           if (uart_shell_tags != 0)

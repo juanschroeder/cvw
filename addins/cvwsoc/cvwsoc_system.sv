@@ -1,22 +1,30 @@
 // Retained AHB peripheral assembly.  CLINT and Wishbone are not part of this
 // island: they live in cvwsoc_cpu and cvwsoc_wishbone respectively.
-module cvwsoc_system import cvw::*; #(
-  parameter cvw_t P
+module cvwsoc_system
+  import cvw::*;
+#(
+  parameter cvw_t P,
+  parameter int unsigned NumHarts = 1
 ) (
-  input logic HCLK, HRESETn,
+  input logic HCLK,
+  input logic HRESETn,
   input logic [P.PA_BITS-1:0] HADDR,
   input logic [P.AHBW-1:0] HWDATA,
   input logic [P.AHBW/8-1:0] HWSTRB,
   input logic HWRITE,
-  input logic [2:0] HSIZE, HBURST,
+  input logic [2:0] HSIZE,
+  input logic [2:0] HBURST,
   input logic [3:0] HPROT,
   input logic [1:0] HTRANS,
   input logic HMASTLOCK,
   output logic [P.AHBW-1:0] HRDATA,
-  output logic HREADY, HRESP,
-  output logic MExtInt, SExtInt,
+  output logic HREADY,
+  output logic HRESP,
+  output logic [NumHarts-1:0] MExtInt,
+  output logic [NumHarts-1:0] SExtInt,
   input logic [31:0] GPIOIN,
-  output logic [31:0] GPIOOUT, GPIOEN,
+  output logic [31:0] GPIOOUT,
+  output logic [31:0] GPIOEN,
   input logic UARTSin,
   output logic UARTSout,
   input logic SPIIn,
@@ -27,8 +35,12 @@ module cvwsoc_system import cvw::*; #(
   output logic SDCCmd,
   output logic [3:0] SDCCS,
   output logic SDCCLK,
-  input logic WBUartIntr, WBEthIntr,
-  input logic AXI_DMAIntr, AXI_USBIntr, AXI_EthIntr, AXI_DummyIntr,
+  input logic WBUartIntr,
+  input logic WBEthIntr,
+  input logic AXI_DMAIntr,
+  input logic AXI_USBIntr,
+  input logic AXI_EthIntr,
+  input logic AXI_DummyIntr,
   input logic AXI_SDHCIIntr
 );
   logic [7:0] hsel, hsel_q;
@@ -51,7 +63,10 @@ module cvwsoc_system import cvw::*; #(
     .HRDATA(boot_rdata), .HRESP(boot_resp), .HREADYOUT(boot_ready) );
 
   assign apb_sel = |hsel[6:2];
-  cvwsoc_apb #(P) apb (
+  cvwsoc_apb #(
+    .P(P),
+    .NumHarts(NumHarts)
+  ) apb (
 
     .HCLK, .HRESETn,
     .HSEL({hsel[5], hsel[6], hsel[3], hsel[4], hsel[2]}),

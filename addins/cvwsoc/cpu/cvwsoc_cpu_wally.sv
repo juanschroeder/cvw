@@ -1,9 +1,11 @@
 module cvwsoc_cpu_wally import cvw::*; #(
   parameter cvw_t P,
+  parameter type debug_t = logic,
   parameter int unsigned AXI_ID_W = 2,
   parameter type axi_req_t = logic,
   parameter type axi_resp_t = logic
 ) (
+  output debug_t debug_o,
   input logic clk_i, rst_ni,
   input logic [63:0] mtime_i,
   input logic mtip_i, msip_i, meip_i, seip_i,
@@ -198,4 +200,101 @@ module cvwsoc_cpu_wally import cvw::*; #(
     rlast = axi_resp_i.r.last;
     rvalid = axi_resp_i.r_valid;
   end
+  // CPU-specific probes stay with the implementation whose hierarchy they inspect.
+
+
+  // Debug signals
+  assign debug_o.HSELEXT = hsel_axi;
+  assign debug_o.HADDR = HADDR;
+  assign debug_o.HWDATA = HWDATA;
+  assign debug_o.HWSTRB = HWSTRB;
+  assign debug_o.HWRITE = HWRITE;
+  assign debug_o.HSIZE = HSIZE;
+  assign debug_o.HBURST = HBURST;
+  assign debug_o.HTRANS = HTRANS;
+  assign debug_o.HPROT = HPROT;
+  assign debug_o.HREADY = HREADY;
+  assign debug_o.HRDATAEXT = HRDATA;
+  assign debug_o.HREADYEXT = HREADY;
+  assign debug_o.HRESPEXT = HRESP;
+  assign debug_o.hready_axi = hready_axi;
+  assign debug_o.hsel_axi = hsel_axi;
+
+
+  assign debug_o.m_axi_awid = awid;
+  assign debug_o.m_axi_awaddr = awaddr;
+  assign debug_o.m_axi_awlen = awlen;
+  assign debug_o.m_axi_awsize = awsize;
+  assign debug_o.m_axi_awburst = awburst;
+  assign debug_o.m_axi_awvalid = awvalid;
+  assign debug_o.m_axi_awready = awready;
+  assign debug_o.m_axi_wdata = wdata;
+  assign debug_o.m_axi_wstrb = wstrb;
+  assign debug_o.m_axi_wlast = wlast;
+  assign debug_o.m_axi_wvalid = wvalid;
+  assign debug_o.m_axi_wready = wready;
+  assign debug_o.m_axi_bid = bid;
+  assign debug_o.m_axi_bresp = bresp;
+  assign debug_o.m_axi_bvalid = bvalid;
+  assign debug_o.m_axi_bready = bready;
+  assign debug_o.m_axi_arid = arid;
+  assign debug_o.m_axi_araddr = araddr;
+  assign debug_o.m_axi_arlen = arlen;
+  assign debug_o.m_axi_arsize = arsize;
+  assign debug_o.m_axi_arburst = arburst;
+  assign debug_o.m_axi_arvalid = arvalid;
+  assign debug_o.m_axi_arready = arready;
+  assign debug_o.m_axi_rid = rid;
+  assign debug_o.m_axi_rdata = rdata;
+  assign debug_o.m_axi_rresp = rresp;
+  assign debug_o.m_axi_rlast = rlast;
+  assign debug_o.m_axi_rvalid = rvalid;
+  assign debug_o.m_axi_rready = rready;
+
+
+  assign debug_o.PCM = core.ifu.PCM;
+  assign debug_o.dbg_pcf = core.ifu.PCF;
+  assign debug_o.dbg_pcd = core.ifu.PCD;
+  assign debug_o.dbg_icache_instr_f = core.ifu.ICacheInstrF;
+  assign debug_o.dbg_instr_raw_f = core.ifu.InstrRawF;
+  assign debug_o.dbg_postspill_instr_raw_f = core.ifu.PostSpillInstrRawF;
+  assign debug_o.dbg_instr_raw_d = core.ifu.InstrRawD;
+  assign debug_o.dbg_instr_d = core.ifu.InstrD;
+  assign debug_o.dbg_icache_miss_f = core.ifu.ICacheMiss;
+  assign debug_o.dbg_icache_stall_f = core.ifu.ICacheStallF;
+  assign debug_o.dbg_cacheable_f = core.ifu.CacheableF;
+  assign debug_o.InstrValidM = core.ieu.InstrValidM;
+  assign debug_o.InstrM = core.InstrM;
+  assign debug_o.TrapM = core.TrapM;
+  assign debug_o.StallM = core.StallM;
+  assign debug_o.FlushM = core.FlushM;
+  assign debug_o.dbg_load_misaligned_fault_m = core.LoadMisalignedFaultM;
+  assign debug_o.dbg_load_access_fault_m = core.LoadAccessFaultM;
+  assign debug_o.dbg_load_page_fault_m = core.LoadPageFaultM;
+  assign debug_o.dbg_store_amo_misaligned_fault_m = core.StoreAmoMisalignedFaultM;
+  assign debug_o.dbg_store_amo_access_fault_m = core.StoreAmoAccessFaultM;
+  assign debug_o.dbg_store_amo_page_fault_m = core.StoreAmoPageFaultM;
+  assign debug_o.dbg_instr_misaligned_fault_m = core.InstrMisalignedFaultM;
+  assign debug_o.dbg_instr_access_fault_m = core.priv.priv.InstrAccessFaultM;
+  assign debug_o.dbg_instr_page_fault_m = core.priv.priv.InstrPageFaultM;
+  assign debug_o.dbg_trap_cause_m = core.priv.priv.CauseM;
+  assign debug_o.dbg_trap_exception_m = core.priv.priv.ExceptionM;
+  assign debug_o.dbg_trap_interrupt_m = core.priv.priv.InterruptM;
+  assign debug_o.dbg_trap_epc_m = core.EPCM;
+  assign debug_o.dbg_trap_vector_m = core.TrapVectorM;
+  assign debug_o.dbg_trap_tval_src_m = core.IEUAdrxTvalM;
+  assign debug_o.dbg_gpr_ra = core.ieu.dp.regf.rf[1];
+  assign debug_o.dbg_gpr_sp = core.ieu.dp.regf.rf[2];
+  assign debug_o.dbg_gpr_s1 = core.ieu.dp.regf.rf[9];
+  assign debug_o.dbg_gpr_a0 = core.ieu.dp.regf.rf[10];
+  assign debug_o.dbg_gpr_a1 = core.ieu.dp.regf.rf[11];
+  assign debug_o.dbg_gpr_a2 = core.ieu.dp.regf.rf[12];
+  assign debug_o.dbg_gpr_s2 = core.ieu.dp.regf.rf[18];
+  assign debug_o.dbg_gpr_s3 = core.ieu.dp.regf.rf[19];
+  assign debug_o.dbg_gpr_s4 = core.ieu.dp.regf.rf[20];
+  assign debug_o.dbg_gpr_regwrite_w = core.ieu.RegWriteW;
+  assign debug_o.dbg_gpr_rd_w = core.ieu.RdW;
+  assign debug_o.dbg_gpr_result_w = core.ieu.dp.ResultW;
+
+
 endmodule

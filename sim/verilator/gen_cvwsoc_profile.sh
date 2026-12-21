@@ -5,6 +5,7 @@ ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
 cd "$ROOT"
 
 THREADS=${THREADS:-2}
+PERF_JOBS=${PERF_JOBS:-6}
 CPUSETTINGS=${CPUSETTINGS:-'taskset -c 4,6'}
 PROFILE_DIR="$ROOT/sim/verilator/profiles"
 MAKEFILE="sim/verilator/Makefile.cvwsoc"
@@ -21,6 +22,11 @@ usage() {
     echo "  wally-rv64"
     echo "  cva6sp-rv32"
     echo "  cva6sp-rv64"
+    echo "  cva6dc-rv64"
+    echo "  cva6dc-rv32"
+    echo "  cva6spdc-rv64"
+    echo "  cva6spdc-rv32"
+    echo "  cva6spqc-rv32"
     echo "  vex-rv32"
     echo "  vexii-rv32"
     echo "  vexii-rv64"
@@ -52,6 +58,21 @@ case "$TARGET" in
     cva6sp-rv64)
         FLAGS=(CVA6SP=1 RV32=0)
         ;;
+    cva6dc-rv32)
+        FLAGS=(CVA6DC=1 RV32=1)
+        ;;
+    cva6spqc-rv32)
+        FLAGS=(CVA6SPQC=1 RV32=1)
+        ;;
+    cva6spdc-rv32)
+        FLAGS=(CVA6SPDC=1 RV32=1)
+        ;;
+    cva6dc-rv64)
+        FLAGS=(CVA6DC=1 RV32=0)
+        ;;
+    cva6spdc-rv64)
+        FLAGS=(CVA6SPDC=1 RV32=0)
+        ;;
     nax-rv32)
         FLAGS=(NAX=1 RV32=1)
         ;;
@@ -72,7 +93,11 @@ case "$TARGET" in
         ;;
 esac
 
-PROFILE="${PROFILE_DIR}/profile-${TARGET}.vlt"
+PROFILE="${PROFILE_DIR}/profile-${TARGET}"
+if [[ "$THREADS" != 2 ]]; then
+    PROFILE+="-t${THREADS}"
+fi
+PROFILE+=".vlt"
 METADATA="${PROFILE}.meta"
 # 12M cycles is probably enough (we don't want to spend too much time on this)
 PROFILE_CYCLES=${PROFILE_CYCLES:-12000000}
@@ -98,12 +123,12 @@ PARAMS='--trace-depth $(TRACE_DEPTH) --threads $(THREADS) --prof-pgo'
 
 # Generate profile
 stdbuf -o0 -e0 make -f "$MAKEFILE" \
-    CVA6=0 CVA6SP=0 VEX=0 VEXII=0 NAX=0 \
+    CVA6=0 CVA6SP=0 CVA6DC=0 CVA6SPDC=0 CVA6SPQC=0 VEX=0 VEXII=0 NAX=0 \
     "${FLAGS[@]}" \
     run-cvwsoc-linux-fast \
     "WORKDIR=$ROOT/sim/verilator/$TEMP_FOLDER/thread-gen-${TARGET}-${STAMP}" \
     "CROSS_COMPILE=${CROSS_COMPILE:-riscv-none-elf-}" \
-    -j6 \
+    -j"$PERF_JOBS" \
     THREADS="$THREADS" \
     "PARAMS=$PARAMS" \
     "CPUSETTINGS=$CPUSETTINGS" \

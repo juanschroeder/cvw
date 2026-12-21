@@ -7,10 +7,12 @@
 
 module cvwsoc_cpu_vexriscv import cvw::*; #(
   parameter cvw_t P,
+  parameter type debug_t = logic,
   parameter int unsigned AXI_ID_W = 2,
   parameter type axi_req_t = logic,
   parameter type axi_resp_t = logic
 ) (
+  output debug_t debug_o,
   input logic clk_i, rst_ni,
   input logic [63:0] mtime_i,
   input logic mtip_i, msip_i, meip_i, seip_i,
@@ -197,5 +199,104 @@ module cvwsoc_cpu_vexriscv import cvw::*; #(
     .slv_reqs_i(vex_axi_req), .slv_resps_o(vex_axi_resp),
     .mst_req_o(cpu_axi_req), .mst_resp_i(cpu_axi_resp)
   );
+
+  // CPU-specific probes stay with the implementation whose hierarchy they inspect.
+
+
+  // VexriscvCVWSoC is AXI-native and has no AHB debug port.
+  assign debug_o.HSELEXT = 1'b0;
+  assign debug_o.HADDR = '0;
+  assign debug_o.HWDATA = '0;
+  assign debug_o.HWSTRB = '0;
+  assign debug_o.HWRITE = 1'b0;
+  assign debug_o.HSIZE = '0;
+  assign debug_o.HBURST = '0;
+  assign debug_o.HPROT = '0;
+  assign debug_o.HTRANS = '0;
+  assign debug_o.HREADY = 1'b0;
+  assign debug_o.HRDATAEXT = '0;
+  assign debug_o.HREADYEXT = 1'b0;
+  assign debug_o.HRESPEXT = 1'b0;
+  assign debug_o.hsel_axi = 1'b0;
+  assign debug_o.hready_axi = 1'b0;
+
+  // Preserve the existing testbench-visible AXI probes.
+  assign debug_o.m_axi_awid = cpu_axi_req.aw.id;
+  assign debug_o.m_axi_awaddr = cpu_axi_req.aw.addr;
+  assign debug_o.m_axi_awlen = cpu_axi_req.aw.len;
+  assign debug_o.m_axi_awsize = cpu_axi_req.aw.size;
+  assign debug_o.m_axi_awburst = cpu_axi_req.aw.burst;
+  assign debug_o.m_axi_awvalid = cpu_axi_req.aw_valid;
+  assign debug_o.m_axi_awready = cpu_axi_resp.aw_ready;
+  assign debug_o.m_axi_wdata = cpu_axi_req.w.data;
+  assign debug_o.m_axi_wstrb = cpu_axi_req.w.strb;
+  assign debug_o.m_axi_wlast = cpu_axi_req.w.last;
+  assign debug_o.m_axi_wvalid = cpu_axi_req.w_valid;
+  assign debug_o.m_axi_wready = cpu_axi_resp.w_ready;
+  assign debug_o.m_axi_bid = cpu_axi_resp.b.id;
+  assign debug_o.m_axi_bresp = cpu_axi_resp.b.resp;
+  assign debug_o.m_axi_bvalid = cpu_axi_resp.b_valid;
+  assign debug_o.m_axi_bready = cpu_axi_req.b_ready;
+  assign debug_o.m_axi_arid = cpu_axi_req.ar.id;
+  assign debug_o.m_axi_araddr = cpu_axi_req.ar.addr;
+  assign debug_o.m_axi_arlen = cpu_axi_req.ar.len;
+  assign debug_o.m_axi_arsize = cpu_axi_req.ar.size;
+  assign debug_o.m_axi_arburst = cpu_axi_req.ar.burst;
+  assign debug_o.m_axi_arvalid = cpu_axi_req.ar_valid;
+  assign debug_o.m_axi_arready = cpu_axi_resp.ar_ready;
+  assign debug_o.m_axi_rid = cpu_axi_resp.r.id;
+  assign debug_o.m_axi_rdata = cpu_axi_resp.r.data;
+  assign debug_o.m_axi_rresp = cpu_axi_resp.r.resp;
+  assign debug_o.m_axi_rlast = cpu_axi_resp.r.last;
+  assign debug_o.m_axi_rvalid = cpu_axi_resp.r_valid;
+  assign debug_o.m_axi_rready = cpu_axi_req.r_ready;
+
+  // Map the generated VexRiscv pipeline's memory stage onto the existing
+  // CPU debug convention.  These signals are retained by mark_debug above
+  // and are consequently available in the FPGA ILA just as for Wally.
+  assign debug_o.PCM         = core.memory_PC;
+  assign debug_o.InstrM      = core.memory_INSTRUCTION;
+  assign debug_o.InstrValidM = core.memory_arbitration_isValid;
+  assign debug_o.StallM      = core.memory_arbitration_isStuck;
+  assign debug_o.FlushM      = core.memory_arbitration_isFlushed;
+  assign debug_o.TrapM       = core.CsrPlugin_exceptionPortCtrl_exceptionValids_memory;
+
+  assign debug_o.dbg_pcf = '0;
+  assign debug_o.dbg_pcd = '0;
+  assign debug_o.dbg_icache_instr_f = '0;
+  assign debug_o.dbg_instr_raw_f = '0;
+  assign debug_o.dbg_postspill_instr_raw_f = '0;
+  assign debug_o.dbg_instr_raw_d = '0;
+  assign debug_o.dbg_instr_d = '0;
+  assign debug_o.dbg_icache_miss_f = '0;
+  assign debug_o.dbg_icache_stall_f = '0;
+  assign debug_o.dbg_cacheable_f = '0;
+  assign debug_o.dbg_load_misaligned_fault_m = '0;
+  assign debug_o.dbg_load_access_fault_m = '0;
+  assign debug_o.dbg_load_page_fault_m = '0;
+  assign debug_o.dbg_store_amo_misaligned_fault_m = '0;
+  assign debug_o.dbg_store_amo_access_fault_m = '0;
+  assign debug_o.dbg_store_amo_page_fault_m = '0;
+  assign debug_o.dbg_instr_misaligned_fault_m = '0;
+  assign debug_o.dbg_instr_access_fault_m = '0;
+  assign debug_o.dbg_instr_page_fault_m = '0;
+  assign debug_o.dbg_trap_cause_m = '0;
+  assign debug_o.dbg_trap_exception_m = '0;
+  assign debug_o.dbg_trap_interrupt_m = '0;
+  assign debug_o.dbg_trap_epc_m = '0;
+  assign debug_o.dbg_trap_vector_m = '0;
+  assign debug_o.dbg_trap_tval_src_m = '0;
+  assign debug_o.dbg_gpr_ra = '0;
+  assign debug_o.dbg_gpr_sp = '0;
+  assign debug_o.dbg_gpr_s1 = '0;
+  assign debug_o.dbg_gpr_a0 = '0;
+  assign debug_o.dbg_gpr_a1 = '0;
+  assign debug_o.dbg_gpr_a2 = '0;
+  assign debug_o.dbg_gpr_s2 = '0;
+  assign debug_o.dbg_gpr_s3 = '0;
+  assign debug_o.dbg_gpr_s4 = '0;
+  assign debug_o.dbg_gpr_result_w = '0;
+  assign debug_o.dbg_gpr_regwrite_w = '0;
+  assign debug_o.dbg_gpr_rd_w = '0;
 
 endmodule

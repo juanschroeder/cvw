@@ -2,31 +2,42 @@
 
 // AXI target for the AHB peripherals. The downstream adapter and AHB
 // system are strictly single transfer at a time.
-module cvwsoc_ahb import cvw::*; #(
-    parameter cvw_t P,
-    parameter int unsigned AXI_ID_W = 2,
-    parameter type axi_req_t = logic,
-    parameter type axi_resp_t = logic
-  ) (
-    input logic clk_i, rst_ni,
-    input axi_req_t axi_req_i,
-    output axi_resp_t axi_resp_o,
-    output logic MExtInt, SExtInt,
-    input logic [31:0] GPIOIN,
-    output logic [31:0] GPIOOUT, GPIOEN,
-    input logic UARTSin,
-    output logic UARTSout,
-    input logic SPIIn,
-    output logic SPIOut,
-    output logic [3:0] SPICS,
-    output logic SPICLK,
-    input logic SDCIn,
-    output logic SDCCmd,
-    output logic [3:0] SDCCS,
-    output logic SDCCLK,
-    input logic WBUartIntr, WBEthIntr,
-    input logic AXI_DMAIntr, AXI_USBIntr, AXI_EthIntr, AXI_DummyIntr, AXI_SDHCIIntr
-  );
+module cvwsoc_ahb
+  import cvw::*;
+#(
+  parameter cvw_t P,
+  parameter int unsigned NumHarts = 1,
+  parameter int unsigned AXI_ID_W = 2,
+  parameter type axi_req_t = logic,
+  parameter type axi_resp_t = logic
+) (
+  input logic clk_i,
+  input logic rst_ni,
+  input axi_req_t axi_req_i,
+  output axi_resp_t axi_resp_o,
+  output logic [NumHarts-1:0] MExtInt,
+  output logic [NumHarts-1:0] SExtInt,
+  input logic [31:0] GPIOIN,
+  output logic [31:0] GPIOOUT,
+  output logic [31:0] GPIOEN,
+  input logic UARTSin,
+  output logic UARTSout,
+  input logic SPIIn,
+  output logic SPIOut,
+  output logic [3:0] SPICS,
+  output logic SPICLK,
+  input logic SDCIn,
+  output logic SDCCmd,
+  output logic [3:0] SDCCS,
+  output logic SDCCLK,
+  input logic WBUartIntr,
+  input logic WBEthIntr,
+  input logic AXI_DMAIntr,
+  input logic AXI_USBIntr,
+  input logic AXI_EthIntr,
+  input logic AXI_DummyIntr,
+  input logic AXI_SDHCIIntr
+);
 
   localparam int unsigned ADDR_W = 32;
   localparam int unsigned DATA_W = P.AHBW;
@@ -63,7 +74,7 @@ module cvwsoc_ahb import cvw::*; #(
   // AXI-Lite-to-AHB bridge.  SIZE is not part of the AXI-Lite protocol.
   axi_to_axi_lite_with_size #(
     .AxiAddrWidth(ADDR_W), .AxiDataWidth(DATA_W), .AxiIdWidth(AXI_ID_W),
-    .AxiUserWidth(1), .AxiMaxWriteTxns(1), .AxiMaxReadTxns(1),
+    .AxiUserWidth($bits(axi_req_i.aw.user)), .AxiMaxWriteTxns(1), .AxiMaxReadTxns(1),
     .full_req_t(axi_req_t), .full_resp_t(axi_resp_t),
     .lite_req_t(ahb_axil_req_t), .lite_resp_t(ahb_axil_resp_t)
   ) i_axi_to_axi_lite (
@@ -84,7 +95,10 @@ module cvwsoc_ahb import cvw::*; #(
     .HRDATA, .HREADY, .HRESP);
 
   // cvwsoc_system with AHB peripherals
-  cvwsoc_system #(.P(P)) system (
+  cvwsoc_system #(
+    .P(P),
+    .NumHarts(NumHarts)
+  ) system (
     .HCLK(clk_i), .HRESETn(rst_ni), .HADDR(system_haddr), .HWDATA, .HWSTRB,
     .HWRITE, .HSIZE, .HBURST, .HPROT, .HTRANS, .HMASTLOCK,
     .HRDATA, .HREADY, .HRESP,

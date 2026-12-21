@@ -4,11 +4,13 @@ import cvwsoc_cva6_pkg::*;
 
 module cvwsoc_cpu_cva6 import cvw::*; #(
   parameter cvw_t P,
+  parameter type debug_t = logic,
   parameter cvwsoc_pkg::cvwsoc_cfg_t C,
   parameter int unsigned AXI_ID_W = 2,
   parameter type axi_req_t = logic,
   parameter type axi_resp_t = logic
 ) (
+  output debug_t debug_o,
   input logic clk_i, rst_ni,
   input logic [63:0] mtime_i,
   input logic mtip_i, msip_i, meip_i, seip_i,
@@ -408,5 +410,236 @@ module cvwsoc_cpu_cva6 import cvw::*; #(
     axi_in_rsp[AxiIn.cores[0]].r.user   = axi_resp_i.r.user;
     axi_in_rsp[AxiIn.cores[0]].r_valid  = axi_resp_i.r_valid;
   end
+
+  // CPU-specific probes stay with the implementation whose hierarchy they inspect.
+
+    // CVA6-only probes.
+    logic        dbg_cva6_amo_req;
+    logic [3:0]  dbg_cva6_amo_op;
+    logic [1:0]  dbg_cva6_amo_size;
+    logic [P.XLEN-1:0] dbg_cva6_amo_addr;
+    logic [P.XLEN-1:0] dbg_cva6_amo_wdata;
+    logic        dbg_cva6_amo_resp_ack;
+    logic [P.XLEN-1:0] dbg_cva6_amo_resp_rdata;
+    logic        dbg_cva6_amo_valid_commit;
+    logic        dbg_cva6_commit_ack;
+    logic        dbg_cva6_commit_drop;
+    logic [P.XLEN-1:0] dbg_cva6_commit_pc;
+    logic        dbg_cva6_exception_valid;
+    logic [P.XLEN-1:0] dbg_cva6_exception_cause;
+    logic [P.XLEN-1:0] dbg_cva6_exception_tval;
+    logic        dbg_cva6_flush_commit;
+    logic [P.XLEN-1:0] dbg_cva6_pc_id_ex;
+    logic [31:0] dbg_cva6_orig_instr_id_issue;
+
+    // debug: AMO/cache progress probes.  These expose the CVA6 AMO status
+    logic [3:0]  dbg_cva6_miss_handler_state;
+    logic        dbg_cva6_cache_busy;
+    logic        dbg_cva6_amo_bypass_req;
+    logic [3:0]  dbg_cva6_amo_bypass_op;
+    logic [1:0]  dbg_cva6_amo_bypass_size;
+    logic [P.XLEN-1:0] dbg_cva6_amo_bypass_addr;
+    logic [P.XLEN-1:0] dbg_cva6_amo_bypass_wdata;
+    logic [7:0]  dbg_cva6_amo_bypass_be;
+    logic        dbg_cva6_amo_bypass_we;
+    logic        dbg_cva6_amo_bypass_gnt;
+    logic        dbg_cva6_amo_bypass_valid;
+    logic [P.XLEN-1:0] dbg_cva6_amo_bypass_rdata;
+    logic        dbg_cva6_bypass_axi_arvalid;
+    logic        dbg_cva6_bypass_axi_arready;
+    logic [P.XLEN-1:0] dbg_cva6_bypass_axi_araddr;
+    logic [2:0]  dbg_cva6_bypass_axi_arsize;
+    logic [3:0]  dbg_cva6_bypass_axi_arid;
+    logic        dbg_cva6_bypass_axi_awvalid;
+    logic [5:0]  dbg_cva6_bypass_axi_awatop;
+    logic        dbg_cva6_bypass_axi_wvalid;
+    logic        dbg_cva6_bypass_axi_bvalid;
+    logic        dbg_cva6_bypass_axi_rvalid;
+    logic        dbg_cva6_bypass_axi_rready;
+
+
+
+  // No AHB bus for CVA6
+  assign debug_o.HSELEXT = 1'b0;
+  assign debug_o.HADDR =  1'b0;
+  assign debug_o.HWDATA =  1'b0;
+  assign debug_o.HWSTRB =  1'b0;
+  assign debug_o.HWRITE =  1'b0;
+  assign debug_o.HSIZE =  1'b0;
+  assign debug_o.HBURST =  1'b0;
+  assign debug_o.HTRANS =  1'b0;
+  assign debug_o.HREADY =  1'b0;
+  assign debug_o.HRDATAEXT = 1'b0;
+  assign debug_o.HREADYEXT = 1'b0;
+  assign debug_o.HRESPEXT = 1'b0;
+
+  wire dbg_commit_fire =
+              rvfi_probes[0].instr.commit_ack[0] &&
+              !rvfi_probes[0].instr.commit_drop[0];
+
+  assign debug_o.InstrValidM = dbg_commit_fire;
+  assign debug_o.PCM = dbg_commit_fire
+          ? rvfi_probes[0].instr.commit_instr_pc[0]
+          : '0;
+  // No commit-stage raw instruction exists in rvfi_probes.
+  assign debug_o.InstrM = 32'b0;
+
+  assign dbg_cva6_amo_req =
+      gen_cva6_cores[0].i_core_cva6.amo_req.req;
+  assign dbg_cva6_amo_op =
+      gen_cva6_cores[0].i_core_cva6.amo_req.amo_op;
+  assign dbg_cva6_amo_size =
+      gen_cva6_cores[0].i_core_cva6.amo_req.size;
+  assign dbg_cva6_amo_addr =
+      gen_cva6_cores[0].i_core_cva6.amo_req.operand_a;
+  assign dbg_cva6_amo_wdata =
+      gen_cva6_cores[0].i_core_cva6.amo_req.operand_b;
+  assign dbg_cva6_amo_resp_ack =
+      gen_cva6_cores[0].i_core_cva6.amo_resp.ack;
+  assign dbg_cva6_amo_resp_rdata =
+      gen_cva6_cores[0].i_core_cva6.amo_resp.result;
+  assign dbg_cva6_amo_valid_commit =
+      gen_cva6_cores[0].i_core_cva6.amo_valid_commit;
+  assign dbg_cva6_commit_ack =
+      gen_cva6_cores[0].i_core_cva6.commit_ack_commit_id[0];
+  assign dbg_cva6_commit_drop =
+      gen_cva6_cores[0].i_core_cva6.commit_drop_id_commit[0];
+  assign dbg_cva6_commit_pc =
+      gen_cva6_cores[0].i_core_cva6.commit_instr_id_commit[0].pc;
+  assign dbg_cva6_exception_valid =
+      gen_cva6_cores[0].i_core_cva6.ex_commit.valid;
+  assign dbg_cva6_exception_cause =
+      gen_cva6_cores[0].i_core_cva6.ex_commit.cause;
+  assign dbg_cva6_exception_tval =
+      gen_cva6_cores[0].i_core_cva6.ex_commit.tval;
+  assign dbg_cva6_flush_commit =
+      gen_cva6_cores[0].i_core_cva6.flush_commit;
+  assign dbg_cva6_pc_id_ex =
+      gen_cva6_cores[0].i_core_cva6.pc_id_ex;
+  assign dbg_cva6_orig_instr_id_issue =
+      gen_cva6_cores[0].i_core_cva6.orig_instr_id_issue;
+
+  //FIXME: These are WB cache dependent
+  // assign dbg_cva6_miss_handler_state =
+  //     gen_cva6_cores[0].i_core_cva6.gen_cache_wb.i_cache_subsystem.i_nbdcache.i_miss_handler.state_q;
+  // assign dbg_cva6_cache_busy =
+  //     gen_cva6_cores[0].i_core_cva6.busy_cache_ctrl;
+
+  // assign dbg_cva6_amo_bypass_req =
+  //     gen_cva6_cores[0].i_core_cva6.gen_cache_wb.i_cache_subsystem.i_nbdcache.i_miss_handler.amo_bypass_req.req;
+  // assign dbg_cva6_amo_bypass_op =
+  //     gen_cva6_cores[0].i_core_cva6.gen_cache_wb.i_cache_subsystem.i_nbdcache.i_miss_handler.amo_bypass_req.amo;
+  // assign dbg_cva6_amo_bypass_size =
+  //     gen_cva6_cores[0].i_core_cva6.gen_cache_wb.i_cache_subsystem.i_nbdcache.i_miss_handler.amo_bypass_req.size;
+  // assign dbg_cva6_amo_bypass_addr =
+  //     gen_cva6_cores[0].i_core_cva6.gen_cache_wb.i_cache_subsystem.i_nbdcache.i_miss_handler.amo_bypass_req.addr;
+  // assign dbg_cva6_amo_bypass_wdata =
+  //     gen_cva6_cores[0].i_core_cva6.gen_cache_wb.i_cache_subsystem.i_nbdcache.i_miss_handler.amo_bypass_req.wdata;
+  // assign dbg_cva6_amo_bypass_be =
+  //     gen_cva6_cores[0].i_core_cva6.gen_cache_wb.i_cache_subsystem.i_nbdcache.i_miss_handler.amo_bypass_req.be;
+  // assign dbg_cva6_amo_bypass_we =
+  //     gen_cva6_cores[0].i_core_cva6.gen_cache_wb.i_cache_subsystem.i_nbdcache.i_miss_handler.amo_bypass_req.we;
+  // assign dbg_cva6_amo_bypass_gnt =
+  //     gen_cva6_cores[0].i_core_cva6.gen_cache_wb.i_cache_subsystem.i_nbdcache.i_miss_handler.amo_bypass_rsp.gnt;
+  // assign dbg_cva6_amo_bypass_valid =
+  //     gen_cva6_cores[0].i_core_cva6.gen_cache_wb.i_cache_subsystem.i_nbdcache.i_miss_handler.amo_bypass_rsp.valid;
+  // assign dbg_cva6_amo_bypass_rdata =
+  //     gen_cva6_cores[0].i_core_cva6.gen_cache_wb.i_cache_subsystem.i_nbdcache.i_miss_handler.amo_bypass_rsp.rdata;
+
+  // assign dbg_cva6_bypass_axi_arvalid =
+  //     gen_cva6_cores[0].i_core_cva6.gen_cache_wb.i_cache_subsystem.i_nbdcache.i_miss_handler.i_bypass_axi_adapter.axi_req_o.ar_valid;
+  // assign dbg_cva6_bypass_axi_arready =
+  //     gen_cva6_cores[0].i_core_cva6.gen_cache_wb.i_cache_subsystem.i_nbdcache.i_miss_handler.i_bypass_axi_adapter.axi_resp_i.ar_ready;
+  // assign dbg_cva6_bypass_axi_araddr =
+  //     gen_cva6_cores[0].i_core_cva6.gen_cache_wb.i_cache_subsystem.i_nbdcache.i_miss_handler.i_bypass_axi_adapter.axi_req_o.ar.addr;
+  // assign dbg_cva6_bypass_axi_arsize =
+  //     gen_cva6_cores[0].i_core_cva6.gen_cache_wb.i_cache_subsystem.i_nbdcache.i_miss_handler.i_bypass_axi_adapter.axi_req_o.ar.size;
+  // assign dbg_cva6_bypass_axi_arid =
+  //     gen_cva6_cores[0].i_core_cva6.gen_cache_wb.i_cache_subsystem.i_nbdcache.i_miss_handler.i_bypass_axi_adapter.axi_req_o.ar.id;
+  // assign dbg_cva6_bypass_axi_awvalid =
+  //     gen_cva6_cores[0].i_core_cva6.gen_cache_wb.i_cache_subsystem.i_nbdcache.i_miss_handler.i_bypass_axi_adapter.axi_req_o.aw_valid;
+  // assign dbg_cva6_bypass_axi_awatop =
+  //     gen_cva6_cores[0].i_core_cva6.gen_cache_wb.i_cache_subsystem.i_nbdcache.i_miss_handler.i_bypass_axi_adapter.axi_req_o.aw.atop;
+  // assign dbg_cva6_bypass_axi_wvalid =
+  //     gen_cva6_cores[0].i_core_cva6.gen_cache_wb.i_cache_subsystem.i_nbdcache.i_miss_handler.i_bypass_axi_adapter.axi_req_o.w_valid;
+  // assign dbg_cva6_bypass_axi_bvalid =
+  //     gen_cva6_cores[0].i_core_cva6.gen_cache_wb.i_cache_subsystem.i_nbdcache.i_miss_handler.i_bypass_axi_adapter.axi_resp_i.b_valid;
+  // assign dbg_cva6_bypass_axi_rvalid =
+  //     gen_cva6_cores[0].i_core_cva6.gen_cache_wb.i_cache_subsystem.i_nbdcache.i_miss_handler.i_bypass_axi_adapter.axi_resp_i.r_valid;
+  // assign dbg_cva6_bypass_axi_rready =
+  //     gen_cva6_cores[0].i_core_cva6.gen_cache_wb.i_cache_subsystem.i_nbdcache.i_miss_handler.i_bypass_axi_adapter.axi_req_o.r_ready;
+
+  assign debug_o.hsel_axi = '0;
+  assign debug_o.hready_axi = '0;
+  assign debug_o.HPROT = '0;
+  assign debug_o.m_axi_awid = '0;
+  assign debug_o.m_axi_bid = '0;
+  assign debug_o.m_axi_arid = '0;
+  assign debug_o.m_axi_rid = '0;
+  assign debug_o.m_axi_awaddr = '0;
+  assign debug_o.m_axi_araddr = '0;
+  assign debug_o.m_axi_awlen = '0;
+  assign debug_o.m_axi_arlen = '0;
+  assign debug_o.m_axi_awsize = '0;
+  assign debug_o.m_axi_arsize = '0;
+  assign debug_o.m_axi_awburst = '0;
+  assign debug_o.m_axi_arburst = '0;
+  assign debug_o.m_axi_bresp = '0;
+  assign debug_o.m_axi_rresp = '0;
+  assign debug_o.m_axi_awvalid = '0;
+  assign debug_o.m_axi_awready = '0;
+  assign debug_o.m_axi_wlast = '0;
+  assign debug_o.m_axi_wvalid = '0;
+  assign debug_o.m_axi_wready = '0;
+  assign debug_o.m_axi_bvalid = '0;
+  assign debug_o.m_axi_bready = '0;
+  assign debug_o.m_axi_arvalid = '0;
+  assign debug_o.m_axi_arready = '0;
+  assign debug_o.m_axi_rlast = '0;
+  assign debug_o.m_axi_rvalid = '0;
+  assign debug_o.m_axi_rready = '0;
+  assign debug_o.m_axi_wdata = '0;
+  assign debug_o.m_axi_rdata = '0;
+  assign debug_o.m_axi_wstrb = '0;
+  assign debug_o.TrapM = '0;
+  assign debug_o.StallM = '0;
+  assign debug_o.FlushM = '0;
+  assign debug_o.dbg_pcf = '0;
+  assign debug_o.dbg_pcd = '0;
+  assign debug_o.dbg_icache_instr_f = '0;
+  assign debug_o.dbg_instr_raw_f = '0;
+  assign debug_o.dbg_postspill_instr_raw_f = '0;
+  assign debug_o.dbg_instr_raw_d = '0;
+  assign debug_o.dbg_instr_d = '0;
+  assign debug_o.dbg_icache_miss_f = '0;
+  assign debug_o.dbg_icache_stall_f = '0;
+  assign debug_o.dbg_cacheable_f = '0;
+  assign debug_o.dbg_load_misaligned_fault_m = '0;
+  assign debug_o.dbg_load_access_fault_m = '0;
+  assign debug_o.dbg_load_page_fault_m = '0;
+  assign debug_o.dbg_store_amo_misaligned_fault_m = '0;
+  assign debug_o.dbg_store_amo_access_fault_m = '0;
+  assign debug_o.dbg_store_amo_page_fault_m = '0;
+  assign debug_o.dbg_instr_misaligned_fault_m = '0;
+  assign debug_o.dbg_instr_access_fault_m = '0;
+  assign debug_o.dbg_instr_page_fault_m = '0;
+  assign debug_o.dbg_trap_cause_m = '0;
+  assign debug_o.dbg_trap_exception_m = '0;
+  assign debug_o.dbg_trap_interrupt_m = '0;
+  assign debug_o.dbg_trap_epc_m = '0;
+  assign debug_o.dbg_trap_vector_m = '0;
+  assign debug_o.dbg_trap_tval_src_m = '0;
+  assign debug_o.dbg_gpr_ra = '0;
+  assign debug_o.dbg_gpr_sp = '0;
+  assign debug_o.dbg_gpr_s1 = '0;
+  assign debug_o.dbg_gpr_a0 = '0;
+  assign debug_o.dbg_gpr_a1 = '0;
+  assign debug_o.dbg_gpr_a2 = '0;
+  assign debug_o.dbg_gpr_s2 = '0;
+  assign debug_o.dbg_gpr_s3 = '0;
+  assign debug_o.dbg_gpr_s4 = '0;
+  assign debug_o.dbg_gpr_result_w = '0;
+  assign debug_o.dbg_gpr_regwrite_w = '0;
+  assign debug_o.dbg_gpr_rd_w = '0;
 
 endmodule

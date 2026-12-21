@@ -1,6 +1,7 @@
 # Verilator Makefile for the cvwsoc whole-system simulation
 
 SHELL := /bin/bash
+all:
 .PHONY: \
 	all linux uboot run-cvwsoc qemu qemu-preload runcmd-cvwsoc clean \
 	cleantb \
@@ -36,24 +37,29 @@ CPUSETTINGS ?=
 
 # prefix for Verilator. E.g. 'taskset -c 2'
 
-WALLY ?= $(abspath $(dir $(lastword $(MAKEFILE_LIST)))/../..)
+WALLY := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))/../..)
 export WALLY
 BOOL_TRUE := 1 yes YES true TRUE
-RV32 ?= 0
-CVWSOC_RV32 := $(filter $(BOOL_TRUE),$(RV32))
 CVA6 ?= 0
 CVA6SP ?= 0
+CVA6DC ?= 0
+CVA6SPDC ?= 0
+CVA6SPQC ?= 0
+RV32 ?= 0
+CVWSOC_RV32 := $(filter $(BOOL_TRUE),$(RV32))
+CVWSOC_MC := $(filter $(BOOL_TRUE),$(CVA6DC) $(CVA6SPDC) $(CVA6SPQC))
+ifneq ($(filter $(BOOL_TRUE),$(CVA6SPQC)),)
+ifeq ($(CVWSOC_RV32),)
+$(error RV64 quad-core CVA6SP is not supported yet; select RV32=1)
+endif
+CONFIG ?= fpgagenesys2cva6spqc$(if $(CVWSOC_RV32),rv32w64)soc
+else ifneq ($(CVWSOC_MC),)
+CONFIG ?= $(if $(filter $(BOOL_TRUE),$(CVA6SPDC)),fpgagenesys2cva6spdc,fpgagenesys2cva6dc)$(if $(CVWSOC_RV32),rv32w64)soc
+endif
 CVWSOC_CVA6SP := $(filter $(BOOL_TRUE),$(CVA6SP))
-CVWSOC_CVA6 := $(filter $(BOOL_TRUE),$(CVA6) $(CVA6SP))
-ifneq ($(filter $(BOOL_TRUE),$(CVA6)),)
-ifneq ($(CVWSOC_CVA6SP),)
-$(error CVA6=1 and CVA6SP=1 select only one CVA6 configuration)
-endif
-endif
-ifneq ($(CVWSOC_CVA6SP),)
-ifneq ($(CVWSOC_RV32),)
-# $(error CVA6SP=1 supports RV64 only)
-endif
+CVWSOC_CVA6 := $(filter $(BOOL_TRUE),$(CVA6) $(CVA6SP) $(CVA6DC) $(CVA6SPDC) $(CVA6SPQC))
+ifneq ($(word 2,$(CVWSOC_CVA6)),)
+$(error Select only one of CVA6, CVA6SP, CVA6DC, CVA6SPDC and CVA6SPQC)
 endif
 VEX ?= 0
 CVWSOC_VEXRISCV := $(filter $(BOOL_TRUE),$(VEX))
@@ -92,8 +98,16 @@ endif
 # CVA6 and Vexriscv require the RV32 system's 64-bit AXI data bus.
 CONFIG ?= $(if $(CVWSOC_NAXRISCV),$(if $(CVWSOC_RV32),fpgagenesys2naxrv32soc,fpgagenesys2naxsoc),$(if $(CVWSOC_VEXIIRISCV),$(if $(CVWSOC_RV32),fpgagenesys2vexiirv32soc,fpgagenesys2vexiisoc),$(if $(CVWSOC_VEXRISCV),fpgagenesys2vexsoc,$(if $(CVWSOC_CVA6SP),$(if $(CVWSOC_RV32),fpgagenesys2cva6sprv32w64soc,fpgagenesys2cva6spsoc),$(if $(CVWSOC_CVA6),$(if $(CVWSOC_RV32),fpgagenesys2cva6rv32w64soc,fpgagenesys2cva6soc),$(if $(CVWSOC_RV32),fpgagenesys2rv32soc,$(WALLYCONF)))))))
 CONFIG_VH ?= $(WALLY)/config/deriv/$(CONFIG)/config.vh
-# Derive configurations with make -C sim deriv before invoking this Makefile.
-override CVWSOC_SPL := $(filter 1,$(shell sed -n 's/.*BOOTROM_CVWSOC *= *\([01]\);/\1/p' "$(CONFIG_VH)" 2>/dev/null))
+# Copied sources and the selected configuration must exist before wildcard expansion.
+# Use the existing preparation target, then parse the normal native rules below.
+ifneq ($(filter-out clean cleantb,$(or $(MAKECMDGOALS),all)),)
+CVWSOC_PREPARE_STATUS := $(shell $(MAKE) -C $(WALLY)/fpga/generator PreProcessFilesSoC board=$(patsubst fpga%,%,$(CONFIG)) boardconfig=$(patsubst fpga%,%,$(CONFIG)) >&2; echo $$?)
+ifneq ($(CVWSOC_PREPARE_STATUS),0)
+$(error cvwSoC source preparation failed)
+endif
+endif
+
+CVWSOC_QC := $(filter $(BOOL_TRUE),$(CVA6SPQC))
 SPL_PROFILE ?= sd
 BOOTROM ?= 0
 CVWSOC_BOOTROM := $(filter $(BOOL_TRUE),$(BOOTROM))
@@ -111,23 +125,23 @@ VERILATOR_DIR := $(WALLY)/sim/verilator
 COPIED_ROOT := $(WALLY)/fpga/src/CopiedFiles_do_not_add_to_repo
 PULP_ROOT := $(COPIED_ROOT)/pulp
 PULP_AXI_ROOT := $(PULP_ROOT)/axi
-PULP_AXI_STREAM_ROOT := $(WALLY)/addins/pulp/axi_stream
+PULP_AXI_STREAM_ROOT := $(PULP_ROOT)/axi_stream
 PULP_COMMON_CELLS_ROOT := $(PULP_ROOT)/common_cells
 PULP_REGISTER_INTERFACE_ROOT := $(PULP_ROOT)/register_interface
 SDHCI_ROOT := $(COPIED_ROOT)/sdhci/hw
 IDMA_ROOT := $(PULP_ROOT)/idma
 
-CVWSOC_DEPLOY_ROOT ?= /yocto/fpga/kas-cvwsoc/build/tmp/deploy/images
+CVWSOC_DEPLOY_ROOT ?= $(abspath $(WALLY)/../kas-cvwsoc/build/tmp/deploy/images)
 CVWSOC_MACHINE ?= $(if $(CVWSOC_NAXRISCV),$(if $(filter 64,$(CVWSOC_XLEN)),naxriscvsoc-virt,naxriscvsoc-virt32),$(if $(CVWSOC_VEXIIRISCV),$(if $(filter 64,$(CVWSOC_XLEN)),vexiiriscvsoc-virt,vexiiriscvsoc-virt32),$(if $(CVWSOC_VEXRISCV),vexriscvsoc-virt32,$(if $(CVWSOC_CVA6),$(if $(filter 32,$(CVWSOC_XLEN)),cva6soc-virt32,cva6soc-virt),$(if $(filter 32,$(CVWSOC_XLEN)),cvwsoc-virt32,cvwsoc-virt)))))
 CVWSOC_DEPLOY_DIR ?= $(CVWSOC_DEPLOY_ROOT)/$(CVWSOC_MACHINE)
 CVWSOC_PRELOAD_ROOT ?= $(VERILATOR_DIR)/preload/cvwsoc
 # The VexRiscv core is RV32 on a 64-bit memory bus.
-CVWSOC_PRELOAD_MACHINE ?= $(if $(CVWSOC_VEXRISCV),vexriscv-virt32,$(CVWSOC_MACHINE))
+CVWSOC_PRELOAD_MACHINE ?= $(if $(CVWSOC_MC),cva6$(if $(CVWSOC_QC),qc,dc)$(if $(filter 32,$(CVWSOC_XLEN)),-rv32),$(if $(CVWSOC_VEXRISCV),vexriscv-virt32,$(CVWSOC_MACHINE)))
 CVWSOC_PRELOAD_DIR ?= $(CVWSOC_PRELOAD_ROOT)/$(CVWSOC_PRELOAD_MACHINE)
 CVWSOC_DTS_CPU ?= $(if $(CVWSOC_NAXRISCV),$(if $(filter 32,$(CVWSOC_XLEN)),naxrv32,nax),$(if $(CVWSOC_VEXIIRISCV),$(if $(filter 64,$(CVWSOC_XLEN)),vexii,vexiirv32),$(if $(CVWSOC_VEXRISCV),vexrv32,$(if $(CVWSOC_CVA6),$(if $(filter 32,$(CVWSOC_XLEN)),cva6rv32,cva6),$(if $(filter 32,$(CVWSOC_XLEN)),wallyrv32,wally)))))
 CVWSOC_DTS_NAME ?= cvwsoc-$(CVWSOC_DTS_CPU)-virt
 CVWSOC_DTS_DIR ?= $(CVWSOC_DEPLOY_DIR)/dts
-CVWSOC_DTS_SRC ?= $(CVWSOC_DTS_DIR)/$(CVWSOC_DTS_NAME).dts
+CVWSOC_DTS_SRC ?= $(if $(CVWSOC_MC),$(WALLY)/linux/devicetree/wally-virtcva6$(if $(CVWSOC_QC),qc,dc)$(if $(filter 32,$(CVWSOC_XLEN)),rv32w64).dts,$(CVWSOC_DTS_DIR)/$(CVWSOC_DTS_NAME).dts)
 CVWSOC_DTS_DEPS = $(CVWSOC_DTS_SRC) $(wildcard $(CVWSOC_DTS_DIR)/*.dtsi) $(wildcard $(dir $(CVWSOC_DTS_SRC))/*.dtsi) $(WALLY)/linux/genCvwsocDts.py
 CVWSOC_FW_JUMP_BIN ?= $(CVWSOC_DEPLOY_DIR)/fw_jump.bin
 CVWSOC_UBOOT_BIN ?= $(CVWSOC_DEPLOY_DIR)/u-boot.bin
@@ -265,8 +279,9 @@ CVWSOC_QEMU_UBOOT_HELPERS := $(filter $(CVWSOC_PRELOAD_DIR)%,$(CVWSOC_QEMU_UBOOT
 
 # --timing is needed
 VLT_FLAGS ?= --assert --timing
-# REMARK: using bigger value of THREADS seems to make simulation slower!
-THREADS ?= 1
+# The coherent model benefits from four workers.
+# Keep legacy defaults and allow the existing command-line override.
+THREADS ?= $(if $(CVWSOC_MC),4,1)
 TRACE_DEPTH ?= 1
 PARAMS ?= --trace-depth $(TRACE_DEPTH) --threads $(THREADS)
 EXTRA_PARAMS ?=
@@ -279,10 +294,11 @@ PARAM_ARGS ?=
 DEFINE_ARGS ?=
 BOOTROM_BIN ?=
 EXT_RAM_BIN ?=
-# BOOTROM selection
+# BOOTROM selection follows the selected hardware configuration.
+override CVWSOC_SPL := $(filter 1,$(shell sed -n 's/.*BOOTROM_CVWSOC *= *\([01]\);/\1/p' "$(CONFIG_VH)" 2>/dev/null))
 ifneq ($(CVWSOC_SPL),)
 SPL_DIR = $(VERILATOR_DIR)/wkdir/$(CONFIG)/spl-$(SPL_PROFILE)
-SPL_DEVICE_TREE = cvwsoc-spl-virt
+SPL_DEVICE_TREE = $(if $(CVWSOC_MC),cvwsoc-spl-virtcva6$(if $(CVWSOC_QC),qc,dc),cvwsoc-spl-virt)
 SPL_BOARD_FRAGMENTS :=
 # The virtual target uses a simulator RAM model in place of the PHY.
 SPL_LITEDRAM := 0
@@ -298,6 +314,7 @@ endif
 CVWSOC_BOOTROM_PLUS_ARGS := $(if $(CVWSOC_BOOTROM),+BOOTROM_MEMH=$(CVWSOC_BOOTROM_MEMH) +UNCORE_RAM_MEMH=$(CVWSOC_DATA_MEMH))
 UART_LOG ?=
 # TRACE selects tracing mode: 0 disables, runtime/1 enables C++ SIGUSR1 FST, sv enables SV $dumpvars FST.
+# SV and C++ must not register competing FST writers on the same model.
 TRACE ?= 0
 TRACE_ENABLED := $(filter-out 0 no NO false FALSE,$(TRACE))
 TRACE_BUILD_ARGS := $(if $(TRACE_ENABLED),--trace-fst,)
@@ -315,7 +332,7 @@ TESTBENCH := testbench_cvwsoc_full
 BRIDGE_RTL := $(WALLY)/addins/ahb-to-axi/rtl/ahb_to_axi4_burst.sv
 BRIDGE_PERF_RTL := $(WALLY)/addins/ahb-to-axi/rtl/axi_perf_monitor.sv
 WRAPPER ?= $(WALLY)/sim/verilator/wrapper_cvwsoc.cpp
-WORKDIR := $(VERILATOR_DIR)/wkdir/$(CONFIG)_cvwsoc$(if $(TRACE_ENABLED),_trace,)$(if $(CVWSOC_SIM_I2S),_i2s,)
+WORKDIR := $(VERILATOR_DIR)/wkdir/$(CONFIG)_cvwsoc$(if $(TRACE_ENABLED),_trace,)$(if $(CVWSOC_SIM_I2S),_i2s,)$(if $(filter-out 1,$(THREADS)),_t$(THREADS),)
 RUNCMD_FILE ?= $(VERILATOR_DIR)/logs/testbench_cvwsoc_runcmd.txt
 
 export CCACHE_DISABLE ?= 1
@@ -491,6 +508,8 @@ WISHBONE_SOURCES := \
 # CVWSoC refactoring modules live with the other CVWSoC addins.  Keep these
 # explicit because CORE_SOURCES intentionally excludes the cvwsoc directory.
 CVWSOC_REFACTOR_SOURCES := \
+	$(WALLY)/addins/cvwsoc/cvwsoc_plic_apb.sv \
+	$(WALLY)/addins/cvwsoc/cvwsoc_clint_apb.sv \
 	$(WALLY)/addins/cvwsoc/cvwsoc_sim_models.sv \
 	$(WALLY)/addins/cvwsoc/cvwsoc_axi_xbar.sv \
 	$(WALLY)/addins/cvwsoc/cvwsoc_axi.sv \
@@ -519,16 +538,16 @@ CVWSOC_REFACTOR_SOURCES := \
 CVA6_ROOT := $(COPIED_ROOT)/pulp/cva6
 
 CVA6_HPDCACHE_SOURCES := \
-    $(WALLY)/addins/hpdcache/rtl/src/hpdcache_pkg.sv \
-    $(WALLY)/addins/hpdcache/rtl/src/hwpf_stride/hwpf_stride_pkg.sv \
-    $(WALLY)/addins/hpdcache/rtl/src/hwpf_stride/hwpf_stride_wrapper.sv \
-    $(WALLY)/addins/hpdcache/rtl/src/hwpf_stride/hwpf_stride_arb.sv \
-    $(WALLY)/addins/hpdcache/rtl/src/hwpf_stride/hwpf_stride.sv \
-    $(WALLY)/addins/hpdcache/rtl/src/*.sv \
-    $(WALLY)/addins/hpdcache/rtl/src/common/*.sv \
-    $(WALLY)/addins/hpdcache/rtl/src/utils/*.sv
+    $(WALLY)/addins/pulp/cva6/core/cache_subsystem/hpdcache/rtl/src/hpdcache_pkg.sv \
+    $(WALLY)/addins/pulp/cva6/core/cache_subsystem/hpdcache/rtl/src/hwpf_stride/hwpf_stride_pkg.sv \
+    $(WALLY)/addins/pulp/cva6/core/cache_subsystem/hpdcache/rtl/src/hwpf_stride/hwpf_stride_wrapper.sv \
+    $(WALLY)/addins/pulp/cva6/core/cache_subsystem/hpdcache/rtl/src/hwpf_stride/hwpf_stride_arb.sv \
+    $(WALLY)/addins/pulp/cva6/core/cache_subsystem/hpdcache/rtl/src/hwpf_stride/hwpf_stride.sv \
+    $(WALLY)/addins/pulp/cva6/core/cache_subsystem/hpdcache/rtl/src/*.sv \
+    $(WALLY)/addins/pulp/cva6/core/cache_subsystem/hpdcache/rtl/src/common/*.sv \
+    $(WALLY)/addins/pulp/cva6/core/cache_subsystem/hpdcache/rtl/src/utils/*.sv
 
-#    $(WALLY)/addins/hpdcache/rtl/src/target/cva6/*.sv
+#    $(WALLY)/addins/pulp/cva6/core/cache_subsystem/hpdcache/rtl/src/target/cva6/*.sv
 
 
 # we use the copied folder because it's patched for 'lzc' module collision
@@ -598,8 +617,7 @@ CVA6_PULP_AXI_LLC_SOURCES := \
     $(COPIED_ROOT)/pulp/axi_llc/src/hit_miss_detect/axi_llc_miss_counters.sv \
     $(COPIED_ROOT)/pulp/axi_llc/src/hit_miss_detect/axi_llc_lock_box_bloom.sv \
     $(COPIED_ROOT)/pulp/axi_llc/src/hit_miss_detect/axi_llc_tag_pattern_gen.sv \
-    $(COPIED_ROOT)/pulp/axi_llc/src//hit_miss_detect/axi_llc_evict_box.sv \
-    $(WALLY)/addins/cvwsoc/cvwsoc_llc.sv
+    $(COPIED_ROOT)/pulp/axi_llc/src//hit_miss_detect/axi_llc_evict_box.sv
 
 
 CVA6_PULP_AXI_LLC_INCLUDE := \
@@ -669,7 +687,7 @@ CVWSOC_INCLUDE_PATH := \
 CVA6_INCLUDE_PATH := \
     $(CVA6_ROOT)/core/include
 
-CVA6_HPDCACHE_INCLUDE_PATH := $(WALLY)/addins/hpdcache/rtl/include
+CVA6_HPDCACHE_INCLUDE_PATH := $(WALLY)/addins/pulp/cva6/core/cache_subsystem/hpdcache/rtl/include
 
 # FIXME: separate this into groups?
 PERIPH_SOURCES := \
@@ -700,22 +718,28 @@ VERILOG_AXI_SOURCES := \
 	$(WALLY)/addins/verilog-axi/rtl/axi_axil_adapter_rd.v \
 	$(WALLY)/addins/verilog-axi/rtl/axi_axil_adapter_wr.v
 
-SOURCES := \
-	$(COMMON_CELLS_SOURCES) \
-	$(AXI_SOURCES) \
+CVWSOC_CONFIG_SOURCES := \
 	$(COPIED_ROOT)/cvw.sv \
-	$(WALLY)/addins/cvwsoc/cvwsoc_pkg.sv \
+	$(WALLY)/addins/cvwsoc/cvwsoc_pkg.sv
+
+CVWSOC_SOC_SOURCES = \
 	$(CVWSOC_REFACTOR_SOURCES) \
 	$(WALLY)/testbench/$(TESTBENCH).sv \
-	$(CORE_SOURCES) \
-	$(BRIDGE_RTL) \
-	$(BRIDGE_PERF_RTL) \
 	$(VERILOG_AXI_SOURCES) \
-	$(PULP_REGISTER_INTERFACE_SOURCES) \
-	$(IDMA_SOURCES) \
 	$(I2S_SOURCES) \
 	$(WISHBONE_SOURCES) \
 	$(PERIPH_SOURCES) \
+	$(WALLY)/addins/cvwsoc/cvwsoc_llc.sv
+
+CPU_DEPENDENCY_SOURCES := \
+	$(COMMON_CELLS_SOURCES) \
+	$(AXI_SOURCES) \
+	$(CVWSOC_CONFIG_SOURCES) \
+	$(CORE_SOURCES) \
+	$(BRIDGE_RTL) \
+	$(BRIDGE_PERF_RTL) \
+	$(PULP_REGISTER_INTERFACE_SOURCES) \
+	$(IDMA_SOURCES) \
 	$(CVWSOC_CVA6_SOURCES) \
 	$(CVWSOC_VEXRISCV_SOURCES) \
 	$(if $(CVWSOC_VEXIIRISCV),$(WALLY)/addins/cvwsoc/cpu/$(if $(filter 64,$(CVWSOC_XLEN)),VexiiRiscv64,VexiiRiscv).v,) \
@@ -723,13 +747,27 @@ SOURCES := \
 	$(WALLY)/addins/cvwsoc/cpu/cvwsoc_cpu_naxriscv.sv \
 	$(if $(CVWSOC_NAXRISCV),$(WALLY)/addins/cvwsoc/cpu/naxriscv/$(if $(filter 32,$(CVWSOC_XLEN)),NaxRiscv32,NaxRiscv64).v,)
 
+# Select only the compatible CPU dependency set; use the native SoC flow.
+ifneq ($(CVWSOC_MC),)
+include $(WALLY)/addins/cvwsoc/multicore/cva6-multicore.mk
+endif
+SOURCES = $(CPU_DEPENDENCY_SOURCES) $(CVWSOC_SOC_SOURCES)
+
+NATIVE_CONFIG_HEADER := $(COPIED_ROOT)/config/config.vh
+
+# This selects simulation probes only; hardware selection remains in cvw_t.
+ifneq ($(CVWSOC_MC),)
+override DEFINE_ARGS += -DCVWSOC_CVA6_MC_TRACE
+endif
+
 DEPENDENCIES := \
-	$(lastword $(MAKEFILE_LIST)) \
+	$(MAKEFILE_LIST) \
 	$(WALLY)/config/shared/*.vh \
-	$(COPIED_ROOT)/config/config.vh \
+	$(NATIVE_CONFIG_HEADER) \
 	$(SOURCES)
 
-$(COPIED_ROOT)/config/config.vh: $(CONFIG_VH) FORCE
+
+$(NATIVE_CONFIG_HEADER): $(CONFIG_VH)
 	mkdir -p $(dir $@)
 	@if ! cmp -s "$<" "$@"; then cp "$<" "$@"; fi
 
@@ -747,7 +785,7 @@ VERILATOR_USER_CPPFLAGS += -DCVWSOC_FULL_TB
 
 define RUN_VERILATOR
 	mkdir -p $(VERILATOR_DIR)/logs
-@args='$(PLUS_ARGS) $(EXTRA_PLUS_ARGS) $(CVWSOC_BOOTROM_PLUS_ARGS) +VERILATOR_THREADS=$(THREADS) +UART_STDOUT=$(UART_STDOUT) +UART_TIMESTAMP=$(UART_TIMESTAMP) +UART_SHELL_TAGS=$(UART_SHELL_TAGS) +HEARTBEAT_SPEED_INTERVAL_CYCLES=$(HEARTBEAT_SPEED_INTERVAL_CYCLES) +UART_PTY_TX=$(UART_PTY_TX)'; \
+@args='$(PLUS_ARGS) $(EXTRA_PLUS_ARGS) +TRACE_RUNTIME_CONTROL=$(if $(filter sv,$(TRACE)),0,1) $(CVWSOC_BOOTROM_PLUS_ARGS) +VERILATOR_THREADS=$(THREADS) +UART_STDOUT=$(UART_STDOUT) +UART_TIMESTAMP=$(UART_TIMESTAMP) +UART_SHELL_TAGS=$(UART_SHELL_TAGS) +HEARTBEAT_SPEED_INTERVAL_CYCLES=$(HEARTBEAT_SPEED_INTERVAL_CYCLES) +UART_PTY_TX=$(UART_PTY_TX)'; \
 	if [[ -n "$(CVWSOC_BOOTROM)" ]]; then \
 	  if [[ ! -s "$(CVWSOC_BOOTROM_MEMH)" ]]; then echo "Missing or empty boot memory image: $(CVWSOC_BOOTROM_MEMH)" >&2; exit 1; fi; \
 	  if [[ ! -s "$(CVWSOC_DATA_MEMH)" ]]; then echo "Missing or empty boot memory image: $(CVWSOC_DATA_MEMH)" >&2; exit 1; fi; \
@@ -1242,37 +1280,41 @@ run-cvwsoc-linux-fast: $(CVWSOC_LINUX_FAST_RUN_DEPS) $(WORKDIR)/V$(TESTBENCH) $(
 PERF_CPUS ?= 4,6
 PERF_JOBS ?= 6
 
-PERF_PGO_KEY_RAW = $(if $(CVWSOC_NAXRISCV),nax-rv$(CVWSOC_XLEN),$(if $(CVWSOC_VEXIIRISCV),vexii-rv$(CVWSOC_XLEN),$(if $(CVWSOC_VEXRISCV),vex-rv32,\
+PERF_PGO_KEY_RAW = $(if $(CVWSOC_MC),$(if $(filter $(BOOL_TRUE),$(CVA6SPQC)),cva6spqc,$(if $(filter $(BOOL_TRUE),$(CVA6SPDC)),cva6spdc,cva6dc))-rv$(CVWSOC_XLEN),\
+               $(if $(CVWSOC_NAXRISCV),nax-rv$(CVWSOC_XLEN),$(if $(CVWSOC_VEXIIRISCV),vexii-rv$(CVWSOC_XLEN),$(if $(CVWSOC_VEXRISCV),vex-rv32,\
                $(if $(CVWSOC_CVA6SP),cva6sp-$(if $(CVWSOC_RV32),rv32,rv64),\
                $(if $(CVWSOC_CVA6),cva6-$(if $(CVWSOC_RV32),rv32,rv64),\
-               wally-$(if $(CVWSOC_RV32),rv32,rv64))))))
+               wally-$(if $(CVWSOC_RV32),rv32,rv64)))))))
 PERF_PGO_KEY = $(strip $(PERF_PGO_KEY_RAW))
-PERF_PGO_FILE = $(VERILATOR_DIR)/profiles/profile-$(PERF_PGO_KEY).vlt
-PERF_PGO_WORKDIR ?= $(VERILATOR_DIR)/wkdir/$(CONFIG)_cvwsoc_pgo2
+PERF_PGO_FILE = $(VERILATOR_DIR)/profiles/profile-$(PERF_PGO_KEY)$(if $(filter-out 2,$(THREADS)),-t$(THREADS),).vlt
+PERF_PGO_WORKDIR ?= $(VERILATOR_DIR)/wkdir/$(CONFIG)_cvwsoc_pgo$(THREADS)
 
+run-cvwsoc-linux-faster run-cvwsoc-uboot-faster: THREADS = $(if $(CVWSOC_MC),4,2)
 run-cvwsoc-linux-faster run-cvwsoc-uboot-faster:
 	@if [ ! -s "$(PERF_PGO_FILE)" ]; then \
 		echo "Generating Thread-PGO profile: $(PERF_PGO_KEY)"; \
-		THREADS=2 CPUSETTINGS="taskset -c $(PERF_CPUS)" \
+		THREADS="$(THREADS)" PERF_JOBS="$(PERF_JOBS)" \
+		CPUSETTINGS="$(if $(strip $(CPUSETTINGS)),$(CPUSETTINGS),taskset -c $(PERF_CPUS))" \
 		CROSS_COMPILE="$(CROSS_COMPILE)" \
 		"$(VERILATOR_DIR)/gen_cvwsoc_profile.sh" "$(PERF_PGO_KEY)" || exit $$?; \
 	fi
 	+$(MAKE) -j$(PERF_JOBS) -f $(VERILATOR_DIR)/Makefile.cvwsoc \
 		$(if $(filter run-cvwsoc-linux-faster,$@),run-cvwsoc-linux-fast,run-cvwsoc-uboot) \
-		CVA6=$(CVA6) CVA6SP=$(CVA6SP) VEX=$(VEX) VEXII=$(VEXII) NAX=$(NAX) RV32=$(RV32) CONFIG=$(CONFIG) \
+		CVA6=$(CVA6) CVA6SP=$(CVA6SP) CVA6DC=$(CVA6DC) CVA6SPDC=$(CVA6SPDC) CVA6SPQC=$(CVA6SPQC) \
+		VEX=$(VEX) VEXII=$(VEXII) NAX=$(NAX) RV32=$(RV32) CONFIG=$(CONFIG) \
 		CROSS_COMPILE="$(CROSS_COMPILE)" \
-		THREADS=2 CPUSETTINGS="taskset -c $(PERF_CPUS)" \
+		THREADS="$(THREADS)" CPUSETTINGS="$(if $(strip $(CPUSETTINGS)),$(CPUSETTINGS),taskset -c $(PERF_CPUS))" \
 		WORKDIR="$(PERF_PGO_WORKDIR)" \
-		PARAMS="--trace-depth $(TRACE_DEPTH) --threads 2 -Werror-PROFOUTOFDATE $(PERF_PGO_FILE)" 
+		PARAMS="--trace-depth $(TRACE_DEPTH) --threads $(THREADS) -Werror-PROFOUTOFDATE $(PERF_PGO_FILE)"
 
 
 # Fastest road to Linux shell prompt
 sim-fast:
-	$(MAKE) -f $(firstword $(MAKEFILE_LIST)) RV32=$(RV32) CVA6=$(CVA6) CVA6SP=$(CVA6SP) VEX=$(VEX) VEXII=$(VEXII) NAX=$(NAX) CONFIG=$(CONFIG) CPUSETTINGS="$(CPUSETTINGS)" run-cvwsoc-linux-fast -j$$(nproc)
+	$(MAKE) -f $(firstword $(MAKEFILE_LIST)) RV32=$(RV32) CVA6=$(CVA6) CVA6SP=$(CVA6SP) CVA6DC=$(CVA6DC) CVA6SPDC=$(CVA6SPDC) CVA6SPQC=$(CVA6SPQC) VEX=$(VEX) VEXII=$(VEXII) NAX=$(NAX) CONFIG=$(CONFIG) CPUSETTINGS="$(CPUSETTINGS)" run-cvwsoc-linux-fast -j$$(nproc)
 
 # Fastest road to U-Boot prompt
 sim-fast-uboot:
-	$(MAKE) -f $(firstword $(MAKEFILE_LIST)) RV32=$(RV32) CVA6=$(CVA6) CVA6SP=$(CVA6SP) VEX=$(VEX) VEXII=$(VEXII) NAX=$(NAX) CONFIG=$(CONFIG) CPUSETTINGS="$(CPUSETTINGS)" run-cvwsoc-uboot -j$$(nproc)
+	$(MAKE) -f $(firstword $(MAKEFILE_LIST)) RV32=$(RV32) CVA6=$(CVA6) CVA6SP=$(CVA6SP) CVA6DC=$(CVA6DC) CVA6SPDC=$(CVA6SPDC) CVA6SPQC=$(CVA6SPQC) VEX=$(VEX) VEXII=$(VEXII) NAX=$(NAX) CONFIG=$(CONFIG) CPUSETTINGS="$(CPUSETTINGS)" run-cvwsoc-uboot -j$$(nproc)
 
 run-cvwsoc-uboot: BOOTROM_BIN := $(if $(CVWSOC_BOOTROM),,$(CVWSOC_UBOOT_BOOTROM_BIN))
 run-cvwsoc-uboot: EXT_RAM_BIN := $(if $(CVWSOC_BOOTROM),,$(CVWSOC_UBOOT_RUN_EXT_RAM_BIN))
@@ -1328,6 +1370,7 @@ $(WORKDIR)/V$(TESTBENCH).mk: $(DEPENDENCIES)
 
 cleantb:
 	rm -rf \
+		$(WORKDIR) \
 		$(VERILATOR_DIR)/wkdir/$(CONFIG)_cvwsoc \
 		$(VERILATOR_DIR)/wkdir/$(CONFIG)_cvwsoc_trace \
 		$(VERILATOR_DIR)/wkdir/$(CONFIG)_cvwsoc_i2s \

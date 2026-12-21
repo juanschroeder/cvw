@@ -13,7 +13,7 @@ SPL_FRAGMENTS = $(SPL_PROFILE_FRAGMENT_$(SPL_PROFILE)) \
   $(SPL_ISA_FRAGMENT) $(if $(filter 1,$(SPL_LITEDRAM)),cvwsoc_spl_litedram.config) $(SPL_BOARD_FRAGMENTS)
 SPL_FRAGMENT_DIR = $(SPL_SOURCE)/board/openhwgroup/cvwsoc/spl
 SPL_FRAGMENT_FILES = $(foreach f,$(SPL_FRAGMENTS),"$(if $(filter /%,$(f)),$(f),$(SPL_FRAGMENT_DIR)/$(f))")
-SPL_LITEDRAM = $(shell sed -n 's/.*LITEDRAM_SUPPORTED *= *\([01]\);/\1/p' "$(CONFIG_VH)")
+SPL_LITEDRAM ?= $(shell sed -n 's/.*LITEDRAM_SUPPORTED *= *\([01]\);/\1/p' "$(CONFIG_VH)")
 SPL_LITEDRAM_DIR ?= $(if $(filter 1,$(SPL_LITEDRAM)),$(if $(litedramconfig),$(PROJECT_ROOT)/addins/cvwsoc/litedram/$(litedramconfig),$(error LITEDRAM_SUPPORTED requires the existing litedramconfig header selection)))
 SPL_BUILD_DIR = $(SPL_DIR)/u-boot
 SOURCE_DATE_EPOCH ?= $(shell git -C "$(SPL_SOURCE)" log -1 --format=%ct)

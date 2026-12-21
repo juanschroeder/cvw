@@ -109,7 +109,7 @@
 [submodule "pulp-cva6"]
 	path = addins/pulp/cva6
 	url = https://github.com/juanschroeder/cva6.git
-	branch = refs/tags/cvwsoc_dev
+	branch = cvwsoc-singlecore
 [submodule "cvfpu"]
 	path = addins/pulp/cvfpu
 	url = https://github.com/openhwgroup/cvfpu.git
@@ -118,10 +118,6 @@
 	path = addins/pulp/unbent
 	url = https://github.com/pulp-platform/unbent.git
 	branch = 0.1.6
-[submodule "hpdcache"]
-	path = addins/hpdcache
-	url = https://github.com/openhwgroup/cv-hpdcache.git
-	branch = 04de808
 [submodule "axi_riscv_atomics"]
 	path = addins/pulp/axi_riscv_atomics
 	url = https://github.com/pulp-platform/axi_riscv_atomics.git
@@ -137,4 +133,12 @@
 [submodule "addins/cvwsoc/u-boot"]
 	path = addins/cvwsoc/u-boot
 	url = https://github.com/juanschroeder/u-boot.git
-	branch = openhwgroup_cvwsoc
+	branch = cvwsoc-spl-multicore
+[submodule "pulp-cva6-coherent"]
+	path = addins/pulp/cva6-coherent
+	url = https://github.com/juanschroeder/cva6.git
+	branch = cvwsoc-multicore
+[submodule "ace"]
+	path = addins/pulp/ace
+	url = https://github.com/juanschroeder/ace.git
+	branch = cvwsoc-multicore-next

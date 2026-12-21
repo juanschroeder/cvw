@@ -199,6 +199,9 @@ typedef struct packed {
   logic [63:0]  UNCACHED_MEM_RANGE;
   logic         AXIS_I2S_SUPPORTED;
   logic         CPU_CVA6_ENABLED;
+  logic         CPU_CVA6MC_ENABLED;
+  logic         CPU_CVA6SPMC_ENABLED;
+  int unsigned  NUM_CORES;
   logic         CPU_VEXRISCV_ENABLED;
   logic         CPU_VEXIIRISCV_ENABLED;
   logic         CPU_NAXRISCV_ENABLED;

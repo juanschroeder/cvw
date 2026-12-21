@@ -1,32 +1,37 @@
 // APB peripherals retained in the AHB island.  CLINT is deliberately absent:
 // it is local to cvwsoc_cpu and is intercepted before the root AXI crossbar.
-module cvwsoc_apb import cvw::*; #(parameter cvw_t P) (
+module cvwsoc_apb
+  import cvw::*;
+#(
+  parameter cvw_t P,
+  parameter int unsigned NumHarts = 1
+) (
   input  logic                 HCLK,
   input  logic                 HRESETn,
-  input  logic [4:0]           HSEL,
+  input  logic [          4:0] HSEL,
   input  logic [P.PA_BITS-1:0] HADDR,
-  input  logic [P.AHBW-1:0]    HWDATA,
-  input  logic [P.AHBW/8-1:0]  HWSTRB,
+  input  logic [   P.AHBW-1:0] HWDATA,
+  input  logic [ P.AHBW/8-1:0] HWSTRB,
   input  logic                 HWRITE,
-  input  logic [1:0]           HTRANS,
+  input  logic [          1:0] HTRANS,
   input  logic                 HREADY,
-  output logic [P.AHBW-1:0]    HRDATA,
+  output logic [   P.AHBW-1:0] HRDATA,
   output logic                 HRESP,
   output logic                 HREADYOUT,
-  output logic                 MExtInt,
-  output logic                 SExtInt,
-  input  logic [31:0]          GPIOIN,
-  output logic [31:0]          GPIOOUT,
-  output logic [31:0]          GPIOEN,
+  output logic [ NumHarts-1:0] MExtInt,
+  output logic [ NumHarts-1:0] SExtInt,
+  input  logic [         31:0] GPIOIN,
+  output logic [         31:0] GPIOOUT,
+  output logic [         31:0] GPIOEN,
   input  logic                 UARTSin,
   output logic                 UARTSout,
   input  logic                 SPIIn,
   output logic                 SPIOut,
-  output logic [3:0]           SPICS,
+  output logic [          3:0] SPICS,
   output logic                 SPICLK,
   input  logic                 SDCIn,
   output logic                 SDCCmd,
-  output logic [3:0]           SDCCS,
+  output logic [          3:0] SDCCS,
   output logic                 SDCCLK,
   input  logic                 WBUartIntr,
   input  logic                 WBEthIntr,
@@ -73,7 +78,10 @@ module cvwsoc_apb import cvw::*; #(parameter cvw_t P) (
   end
 
   if (P.PLIC_SUPPORTED) begin : plic
-    plic_apb #(P) plic (
+    cvwsoc_plic_apb #(
+      .P(P),
+      .NumHarts(NumHarts)
+    ) plic (
       .PCLK, .PRESETn, .PSEL(PSEL[1]), .PADDR(PADDR[27:0]), .PWDATA, .PSTRB,
       .PWRITE, .PENABLE, .PRDATA(PRDATA[1]), .PREADY(PREADY[1]),
       .UARTIntr,

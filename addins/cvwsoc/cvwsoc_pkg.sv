@@ -22,7 +22,9 @@ package cvwsoc_pkg;
     CVWSOC_CPU_VEXRISCV,
     CVWSOC_CPU_CVA6SP,
     CVWSOC_CPU_VEXIIRISCV,
-    CVWSOC_CPU_NAXRISCV
+    CVWSOC_CPU_NAXRISCV,
+    CVWSOC_CPU_CVA6MC,
+    CVWSOC_CPU_CVA6SPMC
   } cvwsoc_cpu_type_t;
 
   typedef enum logic [1:0] {
@@ -32,6 +34,8 @@ package cvwsoc_pkg;
   } cvwsoc_eth_type_t;
 
   function automatic cvwsoc_cpu_type_t cvwsoc_cpu_from_wally_cfg(input cvw_t cfg);
+    if (cfg.CPU_CVA6MC_ENABLED) return CVWSOC_CPU_CVA6MC;
+    if (cfg.CPU_CVA6SPMC_ENABLED) return CVWSOC_CPU_CVA6SPMC;
     if (cfg.CPU_NAXRISCV_ENABLED) return CVWSOC_CPU_NAXRISCV;
     if (cfg.CPU_VEXIIRISCV_ENABLED) return CVWSOC_CPU_VEXIIRISCV;
     if (cfg.CPU_VEXRISCV_ENABLED) return CVWSOC_CPU_VEXRISCV;
@@ -40,8 +44,18 @@ package cvwsoc_pkg;
     return CVWSOC_CPU_WALLY;
   endfunction
 
+  function automatic bit cvwsoc_cpu_is_multicore(input cvwsoc_cpu_type_t cpu);
+    return (cpu == CVWSOC_CPU_CVA6MC) || (cpu == CVWSOC_CPU_CVA6SPMC);
+  endfunction
+
+  // Keep the legacy USER bit below a compact hart/shared-DMA reservation ID.
+  function automatic int unsigned cvwsoc_axi_user_width(input cvw_t cfg);
+    return cvwsoc_cpu_is_multicore(cvwsoc_cpu_from_wally_cfg(cfg)) ?
+        1 + $clog2(cfg.NUM_CORES + 1) : 1;
+  endfunction
+
   function automatic bit cvwsoc_cpu_uses_atops(input cvwsoc_cpu_type_t cpu);
-    return (cpu == CVWSOC_CPU_CVA6) || (cpu == CVWSOC_CPU_CVA6SP);
+    return (cpu == CVWSOC_CPU_CVA6) || (cpu == CVWSOC_CPU_CVA6SP) || cvwsoc_cpu_is_multicore(cpu);
   endfunction
 
   // FPGA implementation policy for the AXI fabric.  These settings belong to
@@ -84,6 +98,7 @@ package cvwsoc_pkg;
   typedef struct packed {
     cvw_t                   wally;
     cvwsoc_cpu_type_t       cpu;
+    int unsigned           NumCores;
     cvwsoc_bus_config_t     bus;
     cvwsoc_mem_type_t       mem_type;
     cvwsoc_eth_type_t       eth_type;

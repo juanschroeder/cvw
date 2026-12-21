@@ -4,6 +4,7 @@ set partNumber $::env(XILINX_PART)
 set boardName $::env(XILINX_BOARD)
 set boardSubName [lindex [split ${boardName} :] 1]
 set board $::env(board)
+set multicore [expr {[info exists ::env(boardconfig)] && [regexp {^genesys2cva6(sp)?(dc|qc)(rv32w64)?soc$} $::env(boardconfig)]}]
 
 #set partNumber xc7a100tcsg324-1
 #set boardName digilentinc.com:arty-a7-100:part0:1.1
@@ -87,6 +88,8 @@ if {$board=="ArtyA7" || $board=="genesys2"} {
 
 # read in all other rtl
 set copied_rtl [glob -type f ../src/CopiedFiles_do_not_add_to_repo/*/*.sv ../src/CopiedFiles_do_not_add_to_repo/*/*/*.sv]
+# The multicore wrapper imports its selected CPU/ACE packages and loads separately.
+set copied_rtl [lsearch -all -inline -not -glob $copied_rtl "*/cvwsoc_cpu_cva6mc.sv"]
 add_files [lsearch -all -inline -not -glob $copied_rtl "*/cvwsoc/cvwsoc_axi_xbar.sv"]
 
 set_property include_dirs {../src/CopiedFiles_do_not_add_to_repo/config ../../config/shared} [current_fileset]
@@ -124,8 +127,8 @@ if {$board=="ArtyA7" || $board=="genesys2" || $board=="nexysa7" || $board=="nexy
     set_property PROCESSING_ORDER NORMAL [get_files  ../constraints/constraints-$boardSubName.xdc]
 }
 
-if {$board=="nexysa7soc" || $board=="nexysa7rv32w64soc" || $board=="genesys2soc" || $board=="genesys2rv32soc" || $board=="genesys2rv32w64soc"} {
 
+if {$board=="nexysa7soc" || $board=="nexysa7rv32w64soc" || $board=="genesys2soc" || $board=="genesys2rv32soc" || $board=="genesys2rv32w64soc"} {
     add_files  ../src/CopiedFiles_do_not_add_to_repo/cvwsoc/cvwsoc_pkg.sv
     add_files  ../src/CopiedFiles_do_not_add_to_repo/cvwsoc/cpu/cvwsoc_cpu_vexriscv.sv
     add_files  ../src/CopiedFiles_do_not_add_to_repo/cvwsoc/cpu/cvwsoc_cpu_cva6.sv
@@ -166,18 +169,20 @@ if {$board=="nexysa7soc" || $board=="nexysa7rv32w64soc" || $board=="genesys2soc"
     }
 }
 
-if {$board=="nexysa7soc" || $board=="nexysa7rv32w64soc" || $board=="genesys2soc"  || $board=="genesys2rv32soc" || $board=="genesys2rv32w64soc" || $board=="genesys2socxlnx"} {
+if {$board=="nexysa7soc" || $board=="nexysa7rv32w64soc" || $board=="genesys2soc" || $board=="genesys2rv32soc" || $board=="genesys2rv32w64soc" || $board=="genesys2socxlnx"} {
+    if {!$multicore} {
+        # CVA6 config
+        # RV32 selects HPDCACHE_WT; RV64 and S+ select HPDCACHE_WB.
+        set cva6_config_pkg "../src/CopiedFiles_do_not_add_to_repo/pulp/cva6/core/include/cv64a6_imafdchsclic_sv39_hpdcache_wb_config_pkg.sv"
+        if {[info exists ::env(boardconfig)] && [string match "*cva6sprv32w64soc" $::env(boardconfig)]} {
+            set cva6_config_pkg "../src/CopiedFiles_do_not_add_to_repo/cvwsoc/cpu/cv32a6_splus_imac_sv32_config_hpdcache_wt_pkg.sv"
+        } elseif {[info exists ::env(boardconfig)] && [string match "*cva6spsoc" $::env(boardconfig)]} {
+            set cva6_config_pkg "../src/CopiedFiles_do_not_add_to_repo/pulp/cva6/core/include/cv64a6_splus_config_pkg.sv"
+        } elseif {[info exists ::env(boardconfig)] && [string match "*cva6rv32w64soc" $::env(boardconfig)]} {
+            #set cva6_config_pkg "deprecated_packages/cv32a6_imafc_sv32_config_pkg.sv"
+            set cva6_config_pkg "../src/CopiedFiles_do_not_add_to_repo/pulp/cva6/core/include/cv32a6_imac_sv32_config_pkg.sv"
+        }
 
-    # CVA6 config
-    # RV32 selects HPDCACHE_WT; RV64 and S+ select HPDCACHE_WB.
-    set cva6_config_pkg "../src/CopiedFiles_do_not_add_to_repo/pulp/cva6/core/include/cv64a6_imafdchsclic_sv39_hpdcache_wb_config_pkg.sv"
-    if {[info exists ::env(boardconfig)] && [string match "*cva6sprv32w64soc" $::env(boardconfig)]} {
-        set cva6_config_pkg "../src/CopiedFiles_do_not_add_to_repo/cvwsoc/cpu/cv32a6_splus_imac_sv32_config_hpdcache_wt_pkg.sv"
-    } elseif {[info exists ::env(boardconfig)] && [string match "*cva6spsoc" $::env(boardconfig)]} {
-        set cva6_config_pkg "../src/CopiedFiles_do_not_add_to_repo/pulp/cva6/core/include/cv64a6_splus_config_pkg.sv"
-    } elseif {[info exists ::env(boardconfig)] && [string match "*cva6rv32w64soc" $::env(boardconfig)]} {
-        #set cva6_config_pkg "deprecated_packages/cv32a6_imafc_sv32_config_pkg.sv"
-        set cva6_config_pkg "../src/CopiedFiles_do_not_add_to_repo/pulp/cva6/core/include/cv32a6_imac_sv32_config_pkg.sv"
     }
 
     set_property include_dirs {../src/CopiedFiles_do_not_add_to_repo/config ../../config/shared \
@@ -188,7 +193,7 @@ if {$board=="nexysa7soc" || $board=="nexysa7rv32w64soc" || $board=="genesys2soc"
         ../src/CopiedFiles_do_not_add_to_repo/pulp/cva6/core/include \
         ../src/CopiedFiles_do_not_add_to_repo/pulp/cva6/core/pmp/include \
         ../src/CopiedFiles_do_not_add_to_repo/pulp/cva6/common/local/util \
-        ../../addins/hpdcache/rtl/include \
+        ../../addins/pulp/cva6/core/cache_subsystem/hpdcache/rtl/include \
         ../src/CopiedFiles_do_not_add_to_repo/pulp/axi_llc/include \
         ../src/CopiedFiles_do_not_add_to_repo/pulp/register_interface/include \
         ../src/CopiedFiles_do_not_add_to_repo/pulp/axi/include \
@@ -204,7 +209,9 @@ if {$board=="nexysa7soc" || $board=="nexysa7rv32w64soc" || $board=="genesys2soc"
     # FIXME: what to do with patches in this 'vendor' subfolder?
     add_files [glob -type f  ../src/CopiedFiles_do_not_add_to_repo/pulp/register_interface/vendor/*/src/*.sv]
     # verilog-axi stuff
-    add_files [glob -type f  ../src/CopiedFiles_do_not_add_to_repo/verilog-axi/rtl/*.v]
+    set verilog_axi_srcs [glob -type f ../src/CopiedFiles_do_not_add_to_repo/verilog-axi/rtl/*.v]
+    set verilog_axi_srcs [lsearch -all -inline -not -glob $verilog_axi_srcs "*/axi_fifo.v"]
+    add_files $verilog_axi_srcs
     # AXI-Stream to I2S audio path
     add_files [glob -type f  ../src/CopiedFiles_do_not_add_to_repo/verilog-axis/rtl/*.v]
     add_files [glob -type f  ../src/CopiedFiles_do_not_add_to_repo/digilent-i2s2/*.v]
@@ -223,7 +230,7 @@ if {$board=="nexysa7soc" || $board=="nexysa7rv32w64soc" || $board=="genesys2soc"
                              ../src/CopiedFiles_do_not_add_to_repo/uberddr3/rtl/axi/*.v \
         ]
     # SDHCI stuff
-    add_files [glob -type f  ../src/CopiedFiles_do_not_add_to_repo/pulp/tech_cells/src/rtl/*.sv]
+    add_files [glob -type f ../src/CopiedFiles_do_not_add_to_repo/pulp/tech_cells/src/rtl/*.sv]
     add_files [glob -type f  ../src/CopiedFiles_do_not_add_to_repo/pulp/tech_cells/src/fpga/*.sv]
     add_files [glob -type f  ../src/CopiedFiles_do_not_add_to_repo/sdhci/hw/*.sv \
                              ../src/CopiedFiles_do_not_add_to_repo/sdhci/hw/*/*.sv \
@@ -258,48 +265,52 @@ if {$board=="nexysa7soc" || $board=="nexysa7rv32w64soc" || $board=="genesys2soc"
     # LLC stuff
     add_files [glob -type f ../src/CopiedFiles_do_not_add_to_repo/pulp/axi_llc/src/*/*.sv]
 
-    add_files ../src/CopiedFiles_do_not_add_to_repo/pulp/cva6/core/include/dummy_l15_pkg.sv
-    add_files ../src/CopiedFiles_do_not_add_to_repo/pulp/cva6/core/cache_subsystem/cva6_hpdcache_wrapper.sv
-    add_files ../src/CopiedFiles_do_not_add_to_repo/pulp/cvfpu/src/fpnew_pkg.sv
-    set cvfpu_srcs [glob -type f ../src/CopiedFiles_do_not_add_to_repo/pulp/cvfpu/src/*.sv]
-    set cvfpu_srcs [lsearch -all -inline -not -glob $cvfpu_srcs "*/fpnew_pkg.sv"]
-    add_files $cvfpu_srcs
-    add_files [glob -type f ../src/CopiedFiles_do_not_add_to_repo/pulp/cvfpu/vendor/openc910/C910_RTL_FACTORY/gen_rtl/vfdsu/rtl/*.v \
-                             ../src/CopiedFiles_do_not_add_to_repo/pulp/cvfpu/vendor/openc910/C910_RTL_FACTORY/gen_rtl/clk/rtl/gated_clk_cell.v]
-    set cva6_core_srcs [glob -type f  ../src/CopiedFiles_do_not_add_to_repo/pulp/cva6/core/*.sv \
-                             ../src/CopiedFiles_do_not_add_to_repo/pulp/cva6/core/cache_subsystem/*.sv \
-                             ../src/CopiedFiles_do_not_add_to_repo/pulp/cva6/core/frontend/*.sv \
-                             ../src/CopiedFiles_do_not_add_to_repo/pulp/cva6/core/cva6_mmu/*.sv \
-                             ../src/CopiedFiles_do_not_add_to_repo/pulp/cva6/core/cva6_iti/*.sv \
-                             ../src/CopiedFiles_do_not_add_to_repo/pulp/cva6/core/cvxif_example/*.sv \
-                             ../src/CopiedFiles_do_not_add_to_repo/pulp/cva6/core/pmp/src/*.sv \
-                             ../src/CopiedFiles_do_not_add_to_repo/pulp/cva6/core/include/config_pkg.sv \
-                             $cva6_config_pkg \
-                             ../src/CopiedFiles_do_not_add_to_repo/pulp/cva6/core/include/aes_pkg.sv \
-                             ../src/CopiedFiles_do_not_add_to_repo/pulp/cva6/core/include/std_cache_pkg.sv \
-                             ../src/CopiedFiles_do_not_add_to_repo/pulp/cva6/core/include/wt_cache_pkg.sv \
-                             ../src/CopiedFiles_do_not_add_to_repo/pulp/cva6/core/include/build_config_pkg.sv \
-                             ../src/CopiedFiles_do_not_add_to_repo/pulp/cva6/core/include/riscv_pkg.sv \
-                             ../src/CopiedFiles_do_not_add_to_repo/pulp/cva6/core/include/ariane_pkg.sv \
-                             ../src/CopiedFiles_do_not_add_to_repo/pulp/cva6/core/include/triggers_pkg.sv \
-                             ../src/CopiedFiles_do_not_add_to_repo/pulp/cva6/common/local/util/*.sv]
-    set cva6_core_srcs [lsearch -all -inline -not -glob $cva6_core_srcs "*/cva6_hpdcache_wrapper.sv"]
-    add_files $cva6_core_srcs
-    add_files ../../addins/hpdcache/rtl/src/hpdcache_pkg.sv
-    add_files ../../addins/hpdcache/rtl/src/hwpf_stride/hwpf_stride_pkg.sv
-    add_files ../../addins/hpdcache/rtl/src/hwpf_stride/hwpf_stride_wrapper.sv
-    add_files ../../addins/hpdcache/rtl/src/hwpf_stride/hwpf_stride_arb.sv
-    add_files ../../addins/hpdcache/rtl/src/hwpf_stride/hwpf_stride.sv
-    set hpdcache_srcs [glob -type f ../../addins/hpdcache/rtl/src/*.sv \
-                             ../../addins/hpdcache/rtl/src/common/*.sv \
-                             ../../addins/hpdcache/rtl/src/utils/*.sv]
-    set hpdcache_srcs [lsearch -all -inline -not -glob $hpdcache_srcs "*/hpdcache_pkg.sv"]
-    add_files $hpdcache_srcs
-    add_files [glob -type f  ../src/CopiedFiles_do_not_add_to_repo/pulp/fpu_div_sqrt_mvp/hdl/*.sv]
-    add_files ../src/CopiedFiles_do_not_add_to_repo/pulp/cva6/corev_apu/tb/ariane_axi_pkg.sv
-
-    report_compile_order -constraints > reports/compile_order.rpt
+    if {$multicore} {
+        source ../../addins/cvwsoc/multicore/cva6-multicore.tcl
+    } else {
+        add_files ../src/CopiedFiles_do_not_add_to_repo/pulp/cva6/core/include/dummy_l15_pkg.sv
+        add_files ../src/CopiedFiles_do_not_add_to_repo/pulp/cva6/core/cache_subsystem/cva6_hpdcache_wrapper.sv
+        add_files ../src/CopiedFiles_do_not_add_to_repo/pulp/cvfpu/src/fpnew_pkg.sv
+        set cvfpu_srcs [glob -type f ../src/CopiedFiles_do_not_add_to_repo/pulp/cvfpu/src/*.sv]
+        set cvfpu_srcs [lsearch -all -inline -not -glob $cvfpu_srcs "*/fpnew_pkg.sv"]
+        add_files $cvfpu_srcs
+        add_files [glob -type f ../src/CopiedFiles_do_not_add_to_repo/pulp/cvfpu/vendor/openc910/C910_RTL_FACTORY/gen_rtl/vfdsu/rtl/*.v \
+                                 ../src/CopiedFiles_do_not_add_to_repo/pulp/cvfpu/vendor/openc910/C910_RTL_FACTORY/gen_rtl/clk/rtl/gated_clk_cell.v]
+        set cva6_core_srcs [glob -type f  ../src/CopiedFiles_do_not_add_to_repo/pulp/cva6/core/*.sv \
+                                 ../src/CopiedFiles_do_not_add_to_repo/pulp/cva6/core/cache_subsystem/*.sv \
+                                 ../src/CopiedFiles_do_not_add_to_repo/pulp/cva6/core/frontend/*.sv \
+                                 ../src/CopiedFiles_do_not_add_to_repo/pulp/cva6/core/cva6_mmu/*.sv \
+                                 ../src/CopiedFiles_do_not_add_to_repo/pulp/cva6/core/cva6_iti/*.sv \
+                                 ../src/CopiedFiles_do_not_add_to_repo/pulp/cva6/core/cvxif_example/*.sv \
+                                 ../src/CopiedFiles_do_not_add_to_repo/pulp/cva6/core/pmp/src/*.sv \
+                                 ../src/CopiedFiles_do_not_add_to_repo/pulp/cva6/core/include/config_pkg.sv \
+                                 $cva6_config_pkg \
+                                 ../src/CopiedFiles_do_not_add_to_repo/pulp/cva6/core/include/aes_pkg.sv \
+                                 ../src/CopiedFiles_do_not_add_to_repo/pulp/cva6/core/include/std_cache_pkg.sv \
+                                 ../src/CopiedFiles_do_not_add_to_repo/pulp/cva6/core/include/wt_cache_pkg.sv \
+                                 ../src/CopiedFiles_do_not_add_to_repo/pulp/cva6/core/include/build_config_pkg.sv \
+                                 ../src/CopiedFiles_do_not_add_to_repo/pulp/cva6/core/include/riscv_pkg.sv \
+                                 ../src/CopiedFiles_do_not_add_to_repo/pulp/cva6/core/include/ariane_pkg.sv \
+                                 ../src/CopiedFiles_do_not_add_to_repo/pulp/cva6/core/include/triggers_pkg.sv \
+                                 ../src/CopiedFiles_do_not_add_to_repo/pulp/cva6/common/local/util/*.sv]
+        set cva6_core_srcs [lsearch -all -inline -not -glob $cva6_core_srcs "*/cva6_hpdcache_wrapper.sv"]
+        add_files $cva6_core_srcs
+        add_files ../../addins/pulp/cva6/core/cache_subsystem/hpdcache/rtl/src/hpdcache_pkg.sv
+        add_files ../../addins/pulp/cva6/core/cache_subsystem/hpdcache/rtl/src/hwpf_stride/hwpf_stride_pkg.sv
+        add_files ../../addins/pulp/cva6/core/cache_subsystem/hpdcache/rtl/src/hwpf_stride/hwpf_stride_wrapper.sv
+        add_files ../../addins/pulp/cva6/core/cache_subsystem/hpdcache/rtl/src/hwpf_stride/hwpf_stride_arb.sv
+        add_files ../../addins/pulp/cva6/core/cache_subsystem/hpdcache/rtl/src/hwpf_stride/hwpf_stride.sv
+        set hpdcache_srcs [glob -type f ../../addins/pulp/cva6/core/cache_subsystem/hpdcache/rtl/src/*.sv \
+                                 ../../addins/pulp/cva6/core/cache_subsystem/hpdcache/rtl/src/common/*.sv \
+                                 ../../addins/pulp/cva6/core/cache_subsystem/hpdcache/rtl/src/utils/*.sv]
+        set hpdcache_srcs [lsearch -all -inline -not -glob $hpdcache_srcs "*/hpdcache_pkg.sv"]
+        add_files $hpdcache_srcs
+        add_files [glob -type f  ../src/CopiedFiles_do_not_add_to_repo/pulp/fpu_div_sqrt_mvp/hdl/*.sv]
+        add_files ../src/CopiedFiles_do_not_add_to_repo/pulp/cva6/corev_apu/tb/ariane_axi_pkg.sv
+    }
 }
+
+
 
 set_param messaging.defaultLimit 100000
 if {$board=="nexysa7soc" || $board=="nexysa7rv32w64soc" || $board=="genesys2soc"  || $board=="genesys2rv32soc" || $board=="genesys2rv32w64soc" || $board=="genesys2socxlnx"} {
@@ -312,7 +323,7 @@ if {$board=="nexysa7soc" || $board=="nexysa7rv32w64soc" || $board=="genesys2soc"
     puts "###########################################################################"
 }
 
-# TARGET_VIVADO: CVA6 requirement (normally done by Bender)
+# CVA6 tool definition
 set defs [get_property verilog_define [current_fileset]]
 lappend defs TARGET_VIVADO
 set_property verilog_define $defs [current_fileset]
@@ -369,7 +380,7 @@ if {$board=="ArtyA7"} {
 # }
 
 # by default no space for probes in Nexys A7
-if {$board=="genesys2soc" || $board=="genesys2rv32soc" || $board=="genesys2rv32w64soc"} {
+if {!$multicore && ($board=="genesys2soc" || $board=="genesys2rv32soc" || $board=="genesys2rv32w64soc")} {
     if {$litedram_supported=="1"} {
         source ../constraints/debug-boot-litedram.xdc
     } elseif {$uberddr3_supported=="1"} {
@@ -398,6 +409,17 @@ if {$board=="nexysa7soc"} {
     # set_property STEPS.POST_ROUTE_PHYS_OPT_DESIGN.IS_ENABLED false [get_runs impl_1]
 }
 
+
+set physopt [expr {[info exists ::env(PHYSOPT)] && $::env(PHYSOPT) eq "1"}]
+set impl_run [get_runs impl_1]
+if {$physopt} {
+    set_property strategy Performance_ExplorePostRoutePhysOpt $impl_run
+} elseif {[string match "genesys2*soc" $board]} {
+    # Keep Explore placement and routing for Genesys2.
+    set_property strategy Performance_Explore $impl_run
+}
+set_property STEPS.PHYS_OPT_DESIGN.IS_ENABLED $physopt $impl_run
+set_property STEPS.POST_ROUTE_PHYS_OPT_DESIGN.IS_ENABLED $physopt $impl_run
 
 if {$board=="nexysa7soc" || $board=="nexysa7rv32w64soc" || $board=="genesys2soc" || $board=="genesys2rv32soc" || $board=="genesys2rv32w64soc" || $board=="genesys2socxlnx"} {
     #set_property STEPS.ROUTE_DESIGN.ARGS.ULTRATHREADS true [get_runs impl_1] #doesn't exist
@@ -434,6 +456,7 @@ if {$board=="nexysa7soc" || $board=="nexysa7rv32w64soc" || $board=="genesys2soc"
     # REMOVED FOR NOW
     # set_property strategy Performance_WLBlockPlacementFanoutOpt [get_runs impl_1]
 }
+
 
 if {$board=="nexysa7soc" || $board=="nexysa7rv32w64soc" || $board=="genesys2soc" || $board=="genesys2rv32soc" || $board=="genesys2rv32w64soc" || $board=="genesys2socxlnx"} {
     set hook [file normalize ../constraints/constraints-cvwsoc-timing.tcl]

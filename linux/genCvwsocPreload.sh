@@ -4,7 +4,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WALLY="${WALLY:-$(cd "$SCRIPT_DIR/.." && pwd)}"
 
-CVWSOC_DEPLOY_DIR="${CVWSOC_DEPLOY_DIR:-/yocto/fpga/kas-cvwsoc/build/tmp/deploy/images/cvwsoc-virt}"
+CVWSOC_DEPLOY_DIR="${CVWSOC_DEPLOY_DIR:-${CVWSOC_DEPLOY_ROOT:-$WALLY/../kas-cvwsoc/build/tmp/deploy/images}/cvwsoc-virt}"
 CVWSOC_PRELOAD_DIR="${CVWSOC_PRELOAD_DIR:-$WALLY/sim/verilator/preload/cvwsoc}"
 
 QEMU_GDB_PORT="${QEMU_GDB_PORT:-1235}"
