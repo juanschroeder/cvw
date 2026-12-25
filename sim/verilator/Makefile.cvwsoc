@@ -45,6 +45,8 @@ CVA6SP ?= 0
 CVA6DC ?= 0
 CVA6SPDC ?= 0
 CVA6SPQC ?= 0
+CVA6_INSTR_TRACE ?= 0
+CVWSOC_CVA6_INSTR_TRACE_ENABLED := $(filter 1 yes YES true TRUE,$(CVA6_INSTR_TRACE))
 RV32 ?= 0
 CVWSOC_RV32 := $(filter $(BOOL_TRUE),$(RV32))
 CVWSOC_MC := $(filter $(BOOL_TRUE),$(CVA6DC) $(CVA6SPDC) $(CVA6SPQC))
@@ -332,7 +334,7 @@ TESTBENCH := testbench_cvwsoc_full
 BRIDGE_RTL := $(WALLY)/addins/ahb-to-axi/rtl/ahb_to_axi4_burst.sv
 BRIDGE_PERF_RTL := $(WALLY)/addins/ahb-to-axi/rtl/axi_perf_monitor.sv
 WRAPPER ?= $(WALLY)/sim/verilator/wrapper_cvwsoc.cpp
-WORKDIR := $(VERILATOR_DIR)/wkdir/$(CONFIG)_cvwsoc$(if $(TRACE_ENABLED),_trace,)$(if $(CVWSOC_SIM_I2S),_i2s,)$(if $(filter-out 1,$(THREADS)),_t$(THREADS),)
+WORKDIR := $(VERILATOR_DIR)/wkdir/$(CONFIG)_cvwsoc$(if $(TRACE_ENABLED),_trace,)$(if $(CVWSOC_CVA6_INSTR_TRACE_ENABLED),_instrtrace,)$(if $(CVWSOC_SIM_I2S),_i2s,)$(if $(filter-out 1,$(THREADS)),_t$(THREADS),)
 RUNCMD_FILE ?= $(VERILATOR_DIR)/logs/testbench_cvwsoc_runcmd.txt
 
 export CCACHE_DISABLE ?= 1
@@ -1365,6 +1367,7 @@ $(WORKDIR)/V$(TESTBENCH).mk: $(DEPENDENCIES)
 	$(if $(CVWSOC_SIM_SDHCI),-DSIM_AXI_SDHCI,) \
 	$(if $(CVWSOC_SIM_DMA),-DSIM_AXI_DMA,) \
 	$(if $(CVWSOC_SIM_I2S),-DSIM_I2S,) \
+	$(if $(CVWSOC_CVA6_INSTR_TRACE_ENABLED),-DCVA6_INSTR_TRACE,) \
 	$(EXPANDED_PARAM_ARGS) \
 	$(SOURCES)
 
@@ -1375,6 +1378,10 @@ cleantb:
 		$(VERILATOR_DIR)/wkdir/$(CONFIG)_cvwsoc_trace \
 		$(VERILATOR_DIR)/wkdir/$(CONFIG)_cvwsoc_i2s \
 		$(VERILATOR_DIR)/wkdir/$(CONFIG)_cvwsoc_trace_i2s \
+		$(VERILATOR_DIR)/wkdir/$(CONFIG)_cvwsoc_instrtrace \
+		$(VERILATOR_DIR)/wkdir/$(CONFIG)_cvwsoc_trace_instrtrace \
+		$(VERILATOR_DIR)/wkdir/$(CONFIG)_cvwsoc_instrtrace_i2s \
+		$(VERILATOR_DIR)/wkdir/$(CONFIG)_cvwsoc_trace_instrtrace_i2s \
 		$(VERILATOR_DIR)/wkdir/$(CONFIG)_cvwsoc_pgo2 \
 		$(VERILATOR_DIR)/logs/testbench_cvwsoc*.out \
 		$(VERILATOR_DIR)/logs/testbench_cvwsoc*.pid \
