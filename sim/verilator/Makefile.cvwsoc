@@ -474,6 +474,9 @@ CORE_SOURCES := $(filter-out \
 	$(wildcard $(COPIED_ROOT)/*/*.sv) \
 	$(wildcard $(COPIED_ROOT)/*/*/*.sv))
 
+# This one below had issues with Verilator 5.055 (probably alrady fixed in Wally upstream)
+#	$(COPIED_ROOT)/uncore/spi_apb.sv
+
 SDHCI_PERIPH_SOURCES := \
 	$(wildcard $(COPIED_ROOT)/pulp/tech_cells/src/rtl/*.sv) \
     $(wildcard $(COPIED_ROOT)/sdhci/target/sim/model/*.sv) \
@@ -753,7 +756,9 @@ CPU_DEPENDENCY_SOURCES := \
 ifneq ($(CVWSOC_MC),)
 include $(WALLY)/addins/cvwsoc/multicore/cva6-multicore.mk
 endif
-SOURCES = $(CPU_DEPENDENCY_SOURCES) $(CVWSOC_SOC_SOURCES)
+# Replace SPI after CPU selection so this also covers multicore sources.
+SOURCES = $(filter-out $(COPIED_ROOT)/uncore/spi_apb.sv,$(CPU_DEPENDENCY_SOURCES) $(CVWSOC_SOC_SOURCES)) \
+	$(WALLY)/addins/cvwsoc/cvwsoc_spi_apb.sv
 
 NATIVE_CONFIG_HEADER := $(COPIED_ROOT)/config/config.vh
 
