@@ -132,6 +132,8 @@ module testbench_cvwsoc_full #(
   real heartbeat_speed_cycles_per_second = 0.0;
   real heartbeat_speed_previous_wall_seconds = 0.0;
   real heartbeat_elapsed_seconds = 0.0;
+  real heartbeat_start_wall_seconds = 0.0;
+  real heartbeat_average_mhz = 0.0;
   string uart_log_path = "";
   integer uart_file;
   bit uart_log_enable = 1'b0;
@@ -215,6 +217,8 @@ module testbench_cvwsoc_full #(
       kernel_entry_seen <= 1'b0;
       heartbeat_speed_cycles_per_second = 0.0;
       heartbeat_speed_previous_wall_seconds = 0.0;
+      heartbeat_start_wall_seconds = 0.0;
+      heartbeat_average_mhz = 0.0;
     end else begin
       cycle_count <= cycle_count + 1;
 
@@ -224,6 +228,7 @@ module testbench_cvwsoc_full #(
         `else
           heartbeat_speed_previous_wall_seconds = 0.0;
         `endif
+        heartbeat_start_wall_seconds = heartbeat_speed_previous_wall_seconds;
         heartbeat_speed_previous_cycle <= cycle_count;
         heartbeat_speed_initialized <= 1'b1;
       end
@@ -248,18 +253,23 @@ module testbench_cvwsoc_full #(
       end
 
       if (cycle_count + 1 >= next_heartbeat_cycle) begin
-        $display("[heartbeat] cycle=%0d pc=%016h valid=%0d haddr=%016h hready=%0d hrdataext=%016h cycles/s=%0.3f MHz=%0.3f",
+        `ifdef VERILATOR
+          heartbeat_elapsed_seconds = wallclock_seconds() - heartbeat_start_wall_seconds;
+          if (heartbeat_elapsed_seconds > 0.0)
+            heartbeat_average_mhz = (cycle_count + 1) / heartbeat_elapsed_seconds / 1.0e6;
+        `endif
+        $display("[heartbeat] cycle=%0d pc=%016h valid=%0d haddr=%016h hready=%0d hrdataext=%016h cycles/s=%0.3f MHz=%0.3f avg MHz: %0.3f",
                  cycle_count + 1, PCM, InstrValidM, dbg_cpu_haddr,
                  dbg_cpu_hready, dbg_cpu_hrdata,
                  heartbeat_speed_cycles_per_second,
-                 heartbeat_speed_cycles_per_second / 1.0e6);
+                 heartbeat_speed_cycles_per_second / 1.0e6, heartbeat_average_mhz);
         if (uart_log_enable) begin
           $fwrite(uart_file,
-                  "[heartbeat] cycle=%0d pc=%016h valid=%0d haddr=%016h hready=%0d hrdataext=%016h cycles/s=%0.3f MHz=%0.3f\n",
+                  "[heartbeat] cycle=%0d pc=%016h valid=%0d haddr=%016h hready=%0d hrdataext=%016h cycles/s=%0.3f MHz=%0.3f avg MHz: %0.3f\n",
                   cycle_count + 1, PCM, InstrValidM, dbg_cpu_haddr,
                   dbg_cpu_hready, dbg_cpu_hrdata,
                   heartbeat_speed_cycles_per_second,
-                  heartbeat_speed_cycles_per_second / 1.0e6);
+                  heartbeat_speed_cycles_per_second / 1.0e6, heartbeat_average_mhz);
           $fflush(uart_file);
         end
         next_heartbeat_cycle <= next_heartbeat_cycle + HEARTBEAT_CYCLES;

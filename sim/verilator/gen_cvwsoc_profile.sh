@@ -6,7 +6,8 @@ cd "$ROOT"
 
 THREADS=${THREADS:-2}
 PERF_JOBS=${PERF_JOBS:-6}
-CPUSETTINGS=${CPUSETTINGS:-'taskset -c 4,6'}
+PERF_CPUS=${PERF_CPUS:-4,6,8,2}
+CPUSETTINGS=${CPUSETTINGS-"taskset -c $PERF_CPUS"}
 PROFILE_DIR="$ROOT/sim/verilator/profiles"
 MAKEFILE="sim/verilator/Makefile.cvwsoc"
 
@@ -127,6 +128,7 @@ stdbuf -o0 -e0 make -f "$MAKEFILE" \
     "${FLAGS[@]}" \
     run-cvwsoc-linux-fast \
     "WORKDIR=$ROOT/sim/verilator/$TEMP_FOLDER/thread-gen-${TARGET}-${STAMP}" \
+    "VERILATOR=${VERILATOR:-verilator}" \
     "CROSS_COMPILE=${CROSS_COMPILE:-riscv-none-elf-}" \
     -j"$PERF_JOBS" \
     THREADS="$THREADS" \
@@ -151,7 +153,7 @@ mv "$TEMP_PROFILE" "$PROFILE"
     echo "target=$TARGET"
     echo "flags=${FLAGS[*]}"
     echo "git_commit=$(git rev-parse HEAD 2>/dev/null || echo unknown)"
-    echo "verilator=$(verilator --version 2>/dev/null || echo unknown)"
+    echo "verilator=$("${VERILATOR:-verilator}" --version 2>/dev/null || echo unknown)"
     echo "generated=$(date -Iseconds)"
     echo "profile_sha256=$(sha256sum "$PROFILE" | cut -d' ' -f1)"
     echo "tracked_diff_sha256=$(git diff | sha256sum | cut -d' ' -f1)"
