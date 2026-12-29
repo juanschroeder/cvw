@@ -464,6 +464,10 @@ module idma_axi_axis_wrap #(
       .reg_rsp_i ( axis_desc_reg_rsp             )
     );
 
+    logic axis_cyclic_stop_wr;
+    logic axis_cyclic_running;
+    logic axis_cyclic_stopped;
+
     //idma_desc64_top #(
     idma_desc64_axi_axis_top #(
       .AddrWidth        ( 64                  ),
@@ -529,9 +533,6 @@ module idma_axi_axis_wrap #(
     logic axis_irq_enable;
     logic axis_irq_pending;
     logic axis_sel_cyclic_ctrl;
-    logic axis_cyclic_stop_wr;
-    logic axis_cyclic_running;
-    logic axis_cyclic_stopped;
     logic axis_stop_draining_q;
 
     assign axis_sel_irq_status_word =

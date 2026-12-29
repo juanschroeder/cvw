@@ -25,7 +25,7 @@ endif
 
 
 ifneq ($(filter sim-fast sim-fast-uboot,$(MAKECMDGOALS)),)
-PERF_CPU ?= 4
+PERF_CPU ?= $(PERF_CPUS)
 ifeq ($(RV32),0)
 $(error sim-fast and sim-fast-uboot require RV32=1)
 endif
@@ -33,7 +33,7 @@ RV32 ?= 1
 CPUSETTINGS ?= taskset -c $(PERF_CPU)
 endif
 
-CPUSETTINGS ?=
+CPUSETTINGS ?= taskset -c $(PERF_CPUS)
 
 # prefix for Verilator. E.g. 'taskset -c 2'
 
@@ -45,6 +45,8 @@ CVA6SP ?= 0
 CVA6DC ?= 0
 CVA6SPDC ?= 0
 CVA6SPQC ?= 0
+CVA6_INSTR_TRACE ?= 0
+CVWSOC_CVA6_INSTR_TRACE_ENABLED := $(filter 1 yes YES true TRUE,$(CVA6_INSTR_TRACE))
 RV32 ?= 0
 CVWSOC_RV32 := $(filter $(BOOL_TRUE),$(RV32))
 CVWSOC_MC := $(filter $(BOOL_TRUE),$(CVA6DC) $(CVA6SPDC) $(CVA6SPQC))
@@ -279,9 +281,20 @@ CVWSOC_QEMU_UBOOT_HELPERS := $(filter $(CVWSOC_PRELOAD_DIR)%,$(CVWSOC_QEMU_UBOOT
 
 # --timing is needed
 VLT_FLAGS ?= --assert --timing
-# The coherent model benefits from four workers.
-# Keep legacy defaults and allow the existing command-line override.
-THREADS ?= $(if $(CVWSOC_MC),4,1)
+# Simulation thread defaults; explicit THREADS=N overrides these choices.
+# RV32 defaults follow the Linux boot Thread-PGO measurements.
+ifneq ($(CVWSOC_RV32),)
+ifneq ($(strip $(CVWSOC_CVA6) $(CVWSOC_NAXRISCV)),)
+THREADS ?= 4
+else ifneq ($(CVWSOC_VEXRISCV),)
+THREADS ?= 1
+else
+THREADS ?= 2
+endif
+else
+# Retain the existing RV64 defaults pending measurement.
+THREADS ?= $(if $(CVWSOC_MC),4,$(if $(filter run-cvwsoc-linux-faster run-cvwsoc-uboot-faster,$(MAKECMDGOALS)),2,1))
+endif
 TRACE_DEPTH ?= 1
 PARAMS ?= --trace-depth $(TRACE_DEPTH) --threads $(THREADS)
 EXTRA_PARAMS ?=
@@ -332,7 +345,7 @@ TESTBENCH := testbench_cvwsoc_full
 BRIDGE_RTL := $(WALLY)/addins/ahb-to-axi/rtl/ahb_to_axi4_burst.sv
 BRIDGE_PERF_RTL := $(WALLY)/addins/ahb-to-axi/rtl/axi_perf_monitor.sv
 WRAPPER ?= $(WALLY)/sim/verilator/wrapper_cvwsoc.cpp
-WORKDIR := $(VERILATOR_DIR)/wkdir/$(CONFIG)_cvwsoc$(if $(TRACE_ENABLED),_trace,)$(if $(CVWSOC_SIM_I2S),_i2s,)$(if $(filter-out 1,$(THREADS)),_t$(THREADS),)
+WORKDIR := $(VERILATOR_DIR)/wkdir/$(CONFIG)_cvwsoc$(if $(TRACE_ENABLED),_trace,)$(if $(CVWSOC_CVA6_INSTR_TRACE_ENABLED),_instrtrace,)$(if $(CVWSOC_SIM_I2S),_i2s,)$(if $(filter-out 1,$(THREADS)),_t$(THREADS),)
 RUNCMD_FILE ?= $(VERILATOR_DIR)/logs/testbench_cvwsoc_runcmd.txt
 
 export CCACHE_DISABLE ?= 1
@@ -471,6 +484,9 @@ CORE_SOURCES := $(filter-out \
 	$(wildcard $(COPIED_ROOT)/sdhci/hw/*/*.sv), \
 	$(wildcard $(COPIED_ROOT)/*/*.sv) \
 	$(wildcard $(COPIED_ROOT)/*/*/*.sv))
+
+# This one below had issues with Verilator 5.055 (probably alrady fixed in Wally upstream)
+#	$(COPIED_ROOT)/uncore/spi_apb.sv
 
 SDHCI_PERIPH_SOURCES := \
 	$(wildcard $(COPIED_ROOT)/pulp/tech_cells/src/rtl/*.sv) \
@@ -751,7 +767,9 @@ CPU_DEPENDENCY_SOURCES := \
 ifneq ($(CVWSOC_MC),)
 include $(WALLY)/addins/cvwsoc/multicore/cva6-multicore.mk
 endif
-SOURCES = $(CPU_DEPENDENCY_SOURCES) $(CVWSOC_SOC_SOURCES)
+# Replace SPI after CPU selection so this also covers multicore sources.
+SOURCES = $(filter-out $(COPIED_ROOT)/uncore/spi_apb.sv,$(CPU_DEPENDENCY_SOURCES) $(CVWSOC_SOC_SOURCES)) \
+	$(WALLY)/addins/cvwsoc/cvwsoc_spi_apb.sv
 
 NATIVE_CONFIG_HEADER := $(COPIED_ROOT)/config/config.vh
 
@@ -1275,9 +1293,9 @@ run-cvwsoc-linux-fast: UART_LOG := $(VERILATOR_DIR)/logs/testbench_cvwsoc_linux_
 run-cvwsoc-linux-fast: $(CVWSOC_LINUX_FAST_RUN_DEPS) $(WORKDIR)/V$(TESTBENCH) $(CVWSOC_SD_IMAGE_DEPS)
 	$(RUN_VERILATOR)
 
-# Optimized Verilator simulation: 2 threads + Thread-PGO.
+# Optimized Verilator simulation with Thread-PGO.
 # Seems to give improvements only for RV64 builds
-PERF_CPUS ?= 4,6
+PERF_CPUS ?= 4,6,8,2
 PERF_JOBS ?= 6
 
 PERF_PGO_KEY_RAW = $(if $(CVWSOC_MC),$(if $(filter $(BOOL_TRUE),$(CVA6SPQC)),cva6spqc,$(if $(filter $(BOOL_TRUE),$(CVA6SPDC)),cva6spdc,cva6dc))-rv$(CVWSOC_XLEN),\
@@ -1289,24 +1307,29 @@ PERF_PGO_KEY = $(strip $(PERF_PGO_KEY_RAW))
 PERF_PGO_FILE = $(VERILATOR_DIR)/profiles/profile-$(PERF_PGO_KEY)$(if $(filter-out 2,$(THREADS)),-t$(THREADS),).vlt
 PERF_PGO_WORKDIR ?= $(VERILATOR_DIR)/wkdir/$(CONFIG)_cvwsoc_pgo$(THREADS)
 
-run-cvwsoc-linux-faster run-cvwsoc-uboot-faster: THREADS = $(if $(CVWSOC_MC),4,2)
 run-cvwsoc-linux-faster run-cvwsoc-uboot-faster:
-	@if [ ! -s "$(PERF_PGO_FILE)" ]; then \
-		echo "Generating Thread-PGO profile: $(PERF_PGO_KEY)"; \
-		THREADS="$(THREADS)" PERF_JOBS="$(PERF_JOBS)" \
-		CPUSETTINGS="$(if $(strip $(CPUSETTINGS)),$(CPUSETTINGS),taskset -c $(PERF_CPUS))" \
-		CROSS_COMPILE="$(CROSS_COMPILE)" \
-		"$(VERILATOR_DIR)/gen_cvwsoc_profile.sh" "$(PERF_PGO_KEY)" || exit $$?; \
-	fi
-	+$(MAKE) -j$(PERF_JOBS) -f $(VERILATOR_DIR)/Makefile.cvwsoc \
-		$(if $(filter run-cvwsoc-linux-faster,$@),run-cvwsoc-linux-fast,run-cvwsoc-uboot) \
-		CVA6=$(CVA6) CVA6SP=$(CVA6SP) CVA6DC=$(CVA6DC) CVA6SPDC=$(CVA6SPDC) CVA6SPQC=$(CVA6SPQC) \
-		VEX=$(VEX) VEXII=$(VEXII) NAX=$(NAX) RV32=$(RV32) CONFIG=$(CONFIG) \
-		CROSS_COMPILE="$(CROSS_COMPILE)" \
-		THREADS="$(THREADS)" CPUSETTINGS="$(if $(strip $(CPUSETTINGS)),$(CPUSETTINGS),taskset -c $(PERF_CPUS))" \
-		WORKDIR="$(PERF_PGO_WORKDIR)" \
-		PARAMS="--trace-depth $(TRACE_DEPTH) --threads $(THREADS) -Werror-PROFOUTOFDATE $(PERF_PGO_FILE)"
-
+	+@log=$$(mktemp); trap 'rm -f "$$log"' EXIT; generated=0; \
+	for attempt in 1 2; do \
+		if [[ ! -s "$(PERF_PGO_FILE)" || $$attempt == 2 ]]; then \
+			echo "Generating Thread-PGO profile: $(PERF_PGO_KEY)"; \
+			THREADS="$(THREADS)" PERF_JOBS="$(PERF_JOBS)" \
+			CPUSETTINGS="$(CPUSETTINGS)" \
+			CROSS_COMPILE="$(CROSS_COMPILE)" VERILATOR="$(VERILATOR)" \
+			"$(VERILATOR_DIR)/gen_cvwsoc_profile.sh" "$(PERF_PGO_KEY)" || exit $$?; \
+			generated=1; \
+		fi; \
+		stdbuf -oL -eL $(MAKE) -j$(PERF_JOBS) -f $(VERILATOR_DIR)/Makefile.cvwsoc \
+			$(if $(filter run-cvwsoc-linux-faster,$@),run-cvwsoc-linux-fast,run-cvwsoc-uboot) \
+			CVA6=$(CVA6) CVA6SP=$(CVA6SP) CVA6DC=$(CVA6DC) CVA6SPDC=$(CVA6SPDC) CVA6SPQC=$(CVA6SPQC) \
+			VEX=$(VEX) VEXII=$(VEXII) NAX=$(NAX) RV32=$(RV32) CONFIG=$(CONFIG) \
+			CROSS_COMPILE="$(CROSS_COMPILE)" \
+			THREADS="$(THREADS)" CPUSETTINGS="$(CPUSETTINGS)" \
+			WORKDIR="$(PERF_PGO_WORKDIR)" \
+			PARAMS="--trace-depth $(TRACE_DEPTH) --threads $(THREADS) -Werror-PROFOUTOFDATE $(PERF_PGO_FILE)" 2>&1 | tee "$$log"; \
+		status=$${PIPESTATUS[0]}; \
+		if [[ $$status == 0 ]]; then exit 0; fi; \
+		if [[ $$generated == 1 ]] || ! grep -q '^%Error-PROFOUTOFDATE:' "$$log"; then exit $$status; fi; \
+	done
 
 # Fastest road to Linux shell prompt
 sim-fast:
@@ -1365,6 +1388,7 @@ $(WORKDIR)/V$(TESTBENCH).mk: $(DEPENDENCIES)
 	$(if $(CVWSOC_SIM_SDHCI),-DSIM_AXI_SDHCI,) \
 	$(if $(CVWSOC_SIM_DMA),-DSIM_AXI_DMA,) \
 	$(if $(CVWSOC_SIM_I2S),-DSIM_I2S,) \
+	$(if $(CVWSOC_CVA6_INSTR_TRACE_ENABLED),-DCVA6_INSTR_TRACE,) \
 	$(EXPANDED_PARAM_ARGS) \
 	$(SOURCES)
 
@@ -1375,6 +1399,10 @@ cleantb:
 		$(VERILATOR_DIR)/wkdir/$(CONFIG)_cvwsoc_trace \
 		$(VERILATOR_DIR)/wkdir/$(CONFIG)_cvwsoc_i2s \
 		$(VERILATOR_DIR)/wkdir/$(CONFIG)_cvwsoc_trace_i2s \
+		$(VERILATOR_DIR)/wkdir/$(CONFIG)_cvwsoc_instrtrace \
+		$(VERILATOR_DIR)/wkdir/$(CONFIG)_cvwsoc_trace_instrtrace \
+		$(VERILATOR_DIR)/wkdir/$(CONFIG)_cvwsoc_instrtrace_i2s \
+		$(VERILATOR_DIR)/wkdir/$(CONFIG)_cvwsoc_trace_instrtrace_i2s \
 		$(VERILATOR_DIR)/wkdir/$(CONFIG)_cvwsoc_pgo2 \
 		$(VERILATOR_DIR)/logs/testbench_cvwsoc*.out \
 		$(VERILATOR_DIR)/logs/testbench_cvwsoc*.pid \

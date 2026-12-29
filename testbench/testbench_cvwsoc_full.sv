@@ -132,6 +132,8 @@ module testbench_cvwsoc_full #(
   real heartbeat_speed_cycles_per_second = 0.0;
   real heartbeat_speed_previous_wall_seconds = 0.0;
   real heartbeat_elapsed_seconds = 0.0;
+  real heartbeat_start_wall_seconds = 0.0;
+  real heartbeat_average_mhz = 0.0;
   string uart_log_path = "";
   integer uart_file;
   bit uart_log_enable = 1'b0;
@@ -147,6 +149,25 @@ module testbench_cvwsoc_full #(
   longint unsigned trace_start_cycle=0, trace_stop_cycle=0, trace_length_cycles=0;
   longint unsigned trace_stop_cycle_effective=0, trace_capture_index=0;
   string trace_file_prefix="dump", trace_file_name="";
+  // Focused trace aliases.  Runtime SIGUSR1 tracing records testbench scope
+  // (depth 1), so keep the useful CPU and AHB-island state at this level.
+  logic [SP.XLEN-1:0] PCM;
+  logic InstrValidM, TrapM, StallM, FlushM;
+  logic [31:0] InstrM;
+  // Either NaxRiscv retirement lane can reach the boot milestone.
+  logic [1:0] nax_retire_mask;
+  logic [1:0][SP.XLEN-1:0] nax_retire_pc;
+
+
+  // CPU AHB, immediately before the AHB-to-AXI bridge.
+  logic [SP.PA_BITS-1:0] dbg_cpu_haddr;
+  logic [SP.AHBW-1:0] dbg_cpu_hwdata, dbg_cpu_hrdata;
+  logic [SP.AHBW/8-1:0] dbg_cpu_hwstrb;
+  logic dbg_cpu_hwrite, dbg_cpu_hmastlock, dbg_cpu_hready, dbg_cpu_hresp;
+  logic [2:0] dbg_cpu_hsize, dbg_cpu_hburst;
+  logic [3:0] dbg_cpu_hprot;
+  logic [1:0] dbg_cpu_htrans;
+
   always #(HALF_PERIOD_NS) clk = ~clk;
   always #(BUS_HALF_PERIOD_NS) bus_clk = ~bus_clk;
 
@@ -196,6 +217,8 @@ module testbench_cvwsoc_full #(
       kernel_entry_seen <= 1'b0;
       heartbeat_speed_cycles_per_second = 0.0;
       heartbeat_speed_previous_wall_seconds = 0.0;
+      heartbeat_start_wall_seconds = 0.0;
+      heartbeat_average_mhz = 0.0;
     end else begin
       cycle_count <= cycle_count + 1;
 
@@ -205,6 +228,7 @@ module testbench_cvwsoc_full #(
         `else
           heartbeat_speed_previous_wall_seconds = 0.0;
         `endif
+        heartbeat_start_wall_seconds = heartbeat_speed_previous_wall_seconds;
         heartbeat_speed_previous_cycle <= cycle_count;
         heartbeat_speed_initialized <= 1'b1;
       end
@@ -229,18 +253,23 @@ module testbench_cvwsoc_full #(
       end
 
       if (cycle_count + 1 >= next_heartbeat_cycle) begin
-        $display("[heartbeat] cycle=%0d pc=%016h valid=%0d haddr=%016h hready=%0d hrdataext=%016h cycles/s=%0.3f MHz=%0.3f",
+        `ifdef VERILATOR
+          heartbeat_elapsed_seconds = wallclock_seconds() - heartbeat_start_wall_seconds;
+          if (heartbeat_elapsed_seconds > 0.0)
+            heartbeat_average_mhz = (cycle_count + 1) / heartbeat_elapsed_seconds / 1.0e6;
+        `endif
+        $display("[heartbeat] cycle=%0d pc=%016h valid=%0d haddr=%016h hready=%0d hrdataext=%016h cycles/s=%0.3f MHz=%0.3f avg MHz: %0.3f",
                  cycle_count + 1, PCM, InstrValidM, dbg_cpu_haddr,
                  dbg_cpu_hready, dbg_cpu_hrdata,
                  heartbeat_speed_cycles_per_second,
-                 heartbeat_speed_cycles_per_second / 1.0e6);
+                 heartbeat_speed_cycles_per_second / 1.0e6, heartbeat_average_mhz);
         if (uart_log_enable) begin
           $fwrite(uart_file,
-                  "[heartbeat] cycle=%0d pc=%016h valid=%0d haddr=%016h hready=%0d hrdataext=%016h cycles/s=%0.3f MHz=%0.3f\n",
+                  "[heartbeat] cycle=%0d pc=%016h valid=%0d haddr=%016h hready=%0d hrdataext=%016h cycles/s=%0.3f MHz=%0.3f avg MHz: %0.3f\n",
                   cycle_count + 1, PCM, InstrValidM, dbg_cpu_haddr,
                   dbg_cpu_hready, dbg_cpu_hrdata,
                   heartbeat_speed_cycles_per_second,
-                  heartbeat_speed_cycles_per_second / 1.0e6);
+                  heartbeat_speed_cycles_per_second / 1.0e6, heartbeat_average_mhz);
           $fflush(uart_file);
         end
         next_heartbeat_cycle <= next_heartbeat_cycle + HEARTBEAT_CYCLES;
@@ -360,16 +389,6 @@ module testbench_cvwsoc_full #(
     .i2s_rx_sdin(i2s_rx_sdin)
   );
 
-  // Focused trace aliases.  Runtime SIGUSR1 tracing records testbench scope
-  // (depth 1), so keep the useful CPU and AHB-island state at this level.
-  logic [SP.XLEN-1:0] PCM;
-  logic InstrValidM, TrapM, StallM, FlushM;
-  logic [31:0] InstrM;
-  // Either NaxRiscv retirement lane can reach the boot milestone.
-  logic [1:0] nax_retire_mask;
-  logic [1:0][SP.XLEN-1:0] nax_retire_pc;
-
-
   // IFU/cache observation: distinguishes a bad AXI refill from corruption
   // introduced while selecting, spilling, or decoding a cached instruction.
   logic [SP.XLEN-1:0] dbg_pcf, dbg_pcd;
@@ -386,15 +405,6 @@ module testbench_cvwsoc_full #(
   logic [SP.XLEN-1:0] dbg_gpr_s2, dbg_gpr_s3, dbg_gpr_s4, dbg_gpr_result_w;
   logic dbg_gpr_regwrite_w;
   logic [4:0] dbg_gpr_rd_w;
-
-  // CPU AHB, immediately before the AHB-to-AXI bridge.
-  logic [SP.PA_BITS-1:0] dbg_cpu_haddr;
-  logic [SP.AHBW-1:0] dbg_cpu_hwdata, dbg_cpu_hrdata;
-  logic [SP.AHBW/8-1:0] dbg_cpu_hwstrb;
-  logic dbg_cpu_hwrite, dbg_cpu_hmastlock, dbg_cpu_hready, dbg_cpu_hresp;
-  logic [2:0] dbg_cpu_hsize, dbg_cpu_hburst;
-  logic [3:0] dbg_cpu_hprot;
-  logic [1:0] dbg_cpu_htrans;
 
   // AXI crossing the cvwsoc_cpu boundary (towards cvwsoc_axi).
   logic [CPU_TRACE_ID_W-1:0] dbg_cpu_axi_awid, dbg_cpu_axi_arid, dbg_cpu_axi_bid, dbg_cpu_axi_rid;
